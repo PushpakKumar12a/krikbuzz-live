@@ -1,0 +1,207 @@
+import asyncio
+import json
+import os
+from unittest.mock import AsyncMock
+from uuid import UUID, uuid4
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+from redis.exceptions import RedisError
+from sqlalchemy.exc import OperationalError
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.core.config import Settings
+from app.core.dependencies import get_session
+from app.database.session import create_engine, database_url
+from app.main import create_app
+from app.modules.admin.grant_admin import grant_admin
+from app.modules.auth.repository import get_or_create_user
+from app.modules.users.models import User
+
+LOGIN = {"email": "fan@example.com", "password": "test-pass-123"}
+SIGNUP = {**LOGIN, "name": "  Test Fan  "}
+IDENTITY = {
+    "id": str(uuid4()),
+    "email": LOGIN["email"],
+    "user_metadata": {"name": "Test Fan", "role": "admin"},
+    "role": "authenticated",
+}
+SESSION = {"access_token": "test-access", "refresh_token": "private-refresh", "user": IDENTITY}
+AUTH = {"Authorization": "Bearer test-access"}
+
+
+def auth_app(monkeypatch, handler, database=None):
+    settings = Settings(
+        _env_file=None,
+        database_url=database,
+        redis_url=None,
+        supabase_url="https://project.example",
+        supabase_publishable_key="test-key",
+    )
+    monkeypatch.setattr("app.main.get_settings", lambda: settings)
+    redis = AsyncMock()
+    redis.eval.return_value = -1
+    monkeypatch.setattr("app.main.create_redis_client", lambda settings: redis)
+    monkeypatch.setattr(
+        "app.main.create_auth_client",
+        lambda settings: httpx.AsyncClient(
+            base_url="https://project.example/auth/v1/",
+            headers={"apikey": "test-key"},
+            transport=httpx.MockTransport(handler),
+        ),
+    )
+    return create_app()
+
+
+@pytest.fixture
+def client(monkeypatch):
+    def handle(request):
+        assert request.headers["apikey"] == "test-key"
+        if request.url.path == "/auth/v1/user":
+            assert request.headers["Authorization"] == AUTH["Authorization"]
+            return httpx.Response(200, json=IDENTITY)
+        assert "authorization" not in request.headers
+        if request.url.path == "/auth/v1/signup":
+            assert json.loads(request.content) == {**LOGIN, "data": {"name": "Test Fan"}}
+        else:
+            assert request.url.path == "/auth/v1/token"
+            assert request.url.params["grant_type"] == "password"
+            assert json.loads(request.content) == LOGIN
+        return httpx.Response(200, json=SESSION)
+
+    async def empty_session():
+        async with AsyncSession() as session:
+            yield session
+
+    app = auth_app(monkeypatch, handle)
+    app.dependency_overrides[get_session] = empty_session
+    user = User(id=UUID(IDENTITY["id"]), name="Test Fan", role="fan")
+    monkeypatch.setattr("app.modules.auth.service.get_or_create_user", AsyncMock(return_value=user))
+    with TestClient(app) as client:
+        yield client
+
+
+def test_auth_contract_and_role_source(client):
+    expected = {"id": IDENTITY["id"], "email": LOGIN["email"], "name": "Test Fan", "role": "fan"}
+    for path, body in [("signup", SIGNUP), ("login", LOGIN)]:
+        response = client.post(f"/api/auth/{path}", json=body)
+        assert response.status_code == 200
+        assert response.headers["cache-control"] == "no-store"
+        assert response.json() == {"token": "test-access", "user": expected}
+    assert client.get("/api/auth/me", headers=AUTH).json() == expected
+    assert client.post("/api/matches/demo/simulate", headers=AUTH).status_code == 403
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"name": "   "},
+        {"password": "short"},
+        {"email": "bad"},
+        {"role": "admin"},
+        {"password": "a" * 73},
+        {"name": "x" * 81},
+        {"password": "a" * 1025},
+    ],
+)
+def test_invalid_signup_redacts_credentials(client, changes):
+    body = {**SIGNUP, **changes}
+    response = client.post("/api/auth/signup", json=body)
+    assert response.status_code == 422
+    assert body["password"] not in response.text
+    assert "input" not in response.json()
+
+
+@pytest.mark.parametrize("authorization", ["", "Basic invalid", "Bearer ", "Bearer a b"])
+def test_bearer_required(client, authorization):
+    response = client.get("/api/auth/me", headers={"Authorization": authorization})
+    assert response.status_code == 401
+    assert response.headers["www-authenticate"] == "Bearer"
+
+
+@pytest.mark.parametrize(
+    ("endpoint", "status", "body", "expected"),
+    [
+        ("signup", 200, IDENTITY, 403),
+        ("signup", 422, {"error_code": "user_already_exists"}, 409),
+        ("signup", 422, {"error_code": "weak_password"}, 422),
+        ("login", 400, {"error_code": "invalid_credentials"}, 401),
+        ("login", 400, {"error_code": "email_not_confirmed"}, 403),
+        ("login", 429, {}, 429),
+        ("login", 502, {}, 503),
+        ("login", 200, {"refresh_token": "private"}, 503),
+        ("me", 403, {"error_code": "bad_jwt"}, 401),
+    ],
+)
+def test_provider_errors(client, endpoint, status, body, expected):
+    client.app.state.auth_client.request = AsyncMock(
+        return_value=httpx.Response(status, json={**body, "msg": "private provider details"})
+    )
+    if endpoint == "me":
+        response = client.get("/api/auth/me", headers=AUTH)
+    else:
+        response = client.post(
+            f"/api/auth/{endpoint}", json=SIGNUP if endpoint == "signup" else LOGIN
+        )
+    assert response.status_code == expected
+    assert "private" not in response.text
+    assert "token" not in response.json()
+
+
+def test_rate_limit_and_redis_outage(client):
+    client.app.state.redis.eval.side_effect = [23, RedisError()]
+    client.app.state.auth_client.request = AsyncMock()
+    blocked = client.post("/api/auth/signup", json=SIGNUP)
+    assert blocked.status_code == 429
+    assert blocked.headers["retry-after"] == "23"
+    assert client.post("/api/auth/login", json=LOGIN).status_code == 503
+    client.app.state.auth_client.request.assert_not_awaited()
+
+
+def test_auth_timeout_and_database_failure(client, monkeypatch):
+    monkeypatch.setattr(
+        "app.modules.auth.service.get_or_create_user",
+        AsyncMock(side_effect=OperationalError("sql", {}, Exception("private"))),
+    )
+    response = client.post("/api/auth/signup", json=SIGNUP)
+    assert response.status_code == 503
+    assert SESSION["access_token"] not in response.text
+    client.app.state.auth_client.request = AsyncMock(side_effect=httpx.ReadTimeout("private"))
+    assert client.post("/api/auth/login", json=LOGIN).status_code == 503
+
+
+def test_database_roles_and_repeated_login(monkeypatch):
+    uri = os.getenv("TEST_DATABASE_URL")
+    if not uri:
+        pytest.skip("Requires a migrated local krikbuzz_test database")
+    settings = Settings(_env_file=None, database_url=uri)
+    url = database_url(settings)
+    if url.host not in {"127.0.0.1", "localhost", "::1"} or url.database != "krikbuzz_test":
+        pytest.fail("Integration tests require a loopback krikbuzz_test database")
+
+    def handle(request):
+        return httpx.Response(200, json=IDENTITY if request.method == "GET" else SESSION)
+
+    app = auth_app(monkeypatch, handle, uri)
+    with TestClient(app) as client:
+        response = client.post("/api/auth/signup", json=SIGNUP)
+        assert response.json()["user"]["role"] == "fan"
+        assert client.post("/api/matches/demo/simulate", headers=AUTH).status_code == 403
+        asyncio.run(promote_test_user(settings))
+        assert client.post("/api/auth/login", json=LOGIN).json()["user"]["role"] == "admin"
+        assert client.get("/api/auth/me", headers=AUTH).json()["role"] == "admin"
+        assert client.post("/api/matches/demo/simulate", headers=AUTH).status_code == 501
+
+
+async def promote_test_user(settings):
+    engine = create_engine(settings)
+    try:
+        async with async_sessionmaker(engine).begin() as session:
+            user_id = UUID(IDENTITY["id"])
+            await grant_admin(session, user_id)
+            user = await get_or_create_user(session, user_id, "Changed name")
+            assert user.name == "Test Fan"
+            assert user.role == "admin"
+    finally:
+        await engine.dispose()

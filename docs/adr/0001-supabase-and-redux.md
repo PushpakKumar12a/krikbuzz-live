@@ -8,7 +8,7 @@ The project owner selected Supabase Auth and Supabase PostgreSQL, and selected R
 
 - Keep FastAPI as the application and authorization boundary. Preserve the required signup and login endpoints and the `{token,user}` response. Verify Supabase bearer access tokens with project-specific issuer, audience, expiry and signature checks (or server-side Auth verification). Assign app roles server-side using the authenticated user UUID as the identity.
 - Supabase Auth owns password hashing and session issuance. Supabase uses salted bcrypt, which supersedes the original Argon2id implementation requirement. Krikbuzz does not store passwords or implement a second password hash. [Supabase password security](https://supabase.com/docs/guides/auth/password-security).
-- The evaluator requires an immediate access token upon successful signup. A dedicated evaluation project must support email/password signup with an immediate session (email confirmation disabled for that project). A project requiring email confirmation needs a confirmation flow before a session can be issued. Verify this setting with the owner during auth integration. [Supabase password-based authentication](https://supabase.com/docs/guides/auth/passwords).
+- The evaluator requires an immediate access token upon successful signup. The dedicated evaluation project needs email/password signup with Confirm email disabled. When the provider requires confirmation, the API returns HTTP 403 and the user must confirm the address before logging in. [Supabase signup behavior](https://supabase.com/docs/reference/python/auth-signup)
 - Connect FastAPI and Alembic to Supabase PostgreSQL over TLS using a direct or session-pooler connection. Put application data in a dedicated, non-exposed schema with restricted grants. The managed `auth` schema remains under Supabase control. [Supabase database connection modes](https://supabase.com/docs/guides/database/connecting-to-postgres).
 - Use Upstash Redis over TLS with a shared asynchronous connection pool per API process. Native Redis TCP supports the planned Pub/Sub and rate limiting. Keep replay data and the transactional outbox in PostgreSQL.
 - Use Redux Toolkit with React Redux and a store factory scoped to each application instance. Store shared UI and realtime state in slices. Keep server query caching in TanStack Query and avoid putting secrets in Redux. [Redux Toolkit App Router setup](https://redux-toolkit.js.org/usage/nextjs).
@@ -28,3 +28,26 @@ From `backend/`, apply `uv run --locked alembic upgrade head`, verify with `uv r
 Alembic serializes migration runs with a transaction-scoped advisory lock and limits schema reflection to `krikbuzz`. Revision 0001 stores team codes, playing XIs, match metadata and user profiles. Profile IDs correspond to Supabase Auth UUIDs and default to the fan role. The seed creates a scheduled T20 match with ID `demo` in one transaction. Conflict handling preserves existing lineups and match progress.
 
 The public `GET /api/matches` returns a list of objects with `id`, `status`, `home_team`, `away_team`, `overs_limit` and `last_seq`. A missing database or connection failure returns HTTP 503.
+
+## Authentication and authorization
+
+FastAPI uses the configured Supabase project origin and publishable key. The backend sends the credentials to Supabase Auth over HTTPS and returns the issued access token. It verifies each authenticated request against the project's Auth user endpoint before querying PostgreSQL. This keeps revocation and token validation with Supabase at the cost of one provider round trip per protected request. [Supabase JWT verification](https://supabase.com/docs/guides/auth/jwts)
+
+| Request | Expected response |
+| --- | --- |
+| `POST /api/auth/signup` with `email`, `password`, `name` | HTTP 200 with `{token,user}` when the provider issues an immediate session |
+| `POST /api/auth/login` with `email`, `password` | HTTP 200 with `{token,user}` |
+| `GET /api/auth/me` with `Authorization: Bearer <token>` | HTTP 200 with `id`, `email`, `name` and `role` |
+| `POST /api/matches/{id}/simulate` | 401 for anonymous requests, 403 for fans and 501 for authorized admins until the simulator is implemented |
+
+Signup accepts a trimmed printable name of 1–80 characters and a password of at least 8 characters and at most 72 UTF-8 bytes. Input validation failures return 422. Invalid credentials and tokens return 401. An unconfirmed email returns 403. A duplicate signup identified by the provider returns 409. Provider or infrastructure outages return 503. Authentication responses use `Cache-Control: no-store`.
+
+Signup and login share a fixed window of 10 attempts per source IP over 60 seconds, enforced atomically by Redis. Excess attempts return 429 with `Retry-After`. Configure the ASGI server to accept forwarded client addresses only from trusted proxies.
+
+The first verified session creates a fan profile. On a database failure after provider signup, signing in again retries profile creation. Only the PostgreSQL profile supplies the role. To promote an existing account, a database operator verifies its UUID in Supabase Auth and runs the following command from `backend/` against the intended project.
+
+```powershell
+uv run --locked python -m app.modules.admin.grant_admin <verified-user-uuid>
+```
+
+Role changes take effect on the next protected request. For Phase 1.4, keep the token in browser memory and attach it to authenticated requests. This requires signing in after a full reload. Local storage would persist the token across reloads and expose it to scripts on the origin. An HttpOnly cookie would require a server-side session bridge and CSRF protection.

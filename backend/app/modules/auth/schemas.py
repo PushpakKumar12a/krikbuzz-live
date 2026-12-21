@@ -1,0 +1,47 @@
+from typing import Annotated, Literal
+from uuid import UUID
+
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, SecretStr, field_validator
+
+
+def display_name(value: str) -> str:
+    value = value.strip()
+    if not value or len(value) > 80 or not value.isprintable():
+        raise ValueError("Invalid display name")
+    return value
+
+
+class Login(BaseModel):
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
+
+    email: EmailStr
+    password: Annotated[SecretStr, Field(min_length=1, max_length=1024)]
+
+
+class Signup(Login):
+    name: str
+
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, value: str) -> str:
+        return display_name(value)
+
+    @field_validator("password")
+    @classmethod
+    def validate_password(cls, value: SecretStr) -> SecretStr:
+        password = value.get_secret_value()
+        if len(password) < 8 or len(password.encode()) > 72:
+            raise ValueError("Use at least 8 characters and at most 72 bytes")
+        return value
+
+
+class Profile(BaseModel):
+    id: UUID
+    email: str
+    name: str
+    role: Literal["fan", "admin"]
+
+
+class AuthResponse(BaseModel):
+    token: str = Field(repr=False)
+    user: Profile

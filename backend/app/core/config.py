@@ -16,6 +16,19 @@ class Settings(BaseSettings):
     database_url: SecretStr | None = None
     redis_url: SecretStr | None = None
 
+    @field_validator("supabase_url")
+    @classmethod
+    def validate_supabase_url(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        url = urlsplit(value)
+        local = url.hostname in {"localhost", "127.0.0.1", "::1"}
+        if not url.hostname or (url.scheme != "https" and not (local and url.scheme == "http")):
+            raise ValueError("Use an HTTPS Supabase project URL")
+        if url.username or url.password or url.path not in {"", "/"} or url.query or url.fragment:
+            raise ValueError("Use the Supabase project origin")
+        return value.rstrip("/")
+
     @field_validator("redis_url")
     @classmethod
     def validate_redis_url(cls, value: SecretStr | None) -> SecretStr | None:

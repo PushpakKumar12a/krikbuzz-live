@@ -3,13 +3,20 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from redis.exceptions import RedisError
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.core.config import get_settings
 from app.database.session import create_engine
 from app.infrastructure.redis.client import create_redis_client
+from app.infrastructure.supabase import create_auth_client
+from app.modules.admin.router import router as admin_router
+from app.modules.auth.exceptions import AuthError
+from app.modules.auth.router import router as auth_router
 from app.modules.matches.router import router as matches_router
 
 
@@ -22,9 +29,13 @@ def create_app() -> FastAPI:
         app.state.sessions = async_sessionmaker(engine, expire_on_commit=False) if engine else None
         redis = create_redis_client(settings)
         app.state.redis = redis
+        auth_client = create_auth_client(settings)
+        app.state.auth_client = auth_client
         try:
             yield
         finally:
+            if auth_client is not None:
+                await auth_client.aclose()
             if engine is not None:
                 await engine.dispose()
             if redis is not None:
@@ -32,12 +43,34 @@ def create_app() -> FastAPI:
 
     app = FastAPI(title="Krikbuzz Live", version="0.1.0", lifespan=lifespan)
     app.include_router(matches_router)
+    app.include_router(auth_router)
+    app.include_router(admin_router)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
         allow_methods=["GET", "POST"],
         allow_headers=["Authorization", "Content-Type"],
     )
+
+    @app.exception_handler(AuthError)
+    async def auth_error(request: Request, exc: AuthError) -> JSONResponse:
+        headers = {"Cache-Control": "no-store"}
+        if exc.status == 401:
+            headers["WWW-Authenticate"] = "Bearer"
+        if exc.retry_after:
+            headers["Retry-After"] = str(exc.retry_after)
+        return JSONResponse({"detail": exc.detail}, status_code=exc.status, headers=headers)
+
+    @app.exception_handler(RequestValidationError)
+    async def validation_error(request: Request, exc: RequestValidationError):
+        if request.url.path.startswith("/api/auth/"):
+            # FastAPI's default errors can include the submitted password or entire body.
+            return JSONResponse(
+                {"detail": "Invalid authentication input"},
+                status_code=422,
+                headers={"Cache-Control": "no-store"},
+            )
+        return await request_validation_exception_handler(request, exc)
 
     @app.get("/api/health", tags=["health"])
     async def health() -> dict[str, str]:
