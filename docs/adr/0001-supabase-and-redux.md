@@ -16,3 +16,15 @@ The project owner selected Supabase Auth and Supabase PostgreSQL, and selected R
 ## Required configuration
 
 Store the Supabase project URL, publishable or legacy anon key, PostgreSQL connection URI and Upstash TCP URI in the ignored `backend/.env` file. Verify the managed services separately from local tests.
+
+## PostgreSQL setup
+
+Use a direct PostgreSQL URI on networks with IPv6 or the Supabase session pooler URI on port 5432 for IPv4. Supply the complete connection string from the project's Connect dialog. The backend requires TLS for remote PostgreSQL. [Supabase connection modes](https://supabase.com/docs/guides/database/connecting-to-postgres)
+
+For full TLS verification, download the public CA from Supabase Database Settings under SSL Configuration. Place it at `backend/.cache/supabase-ca.crt` and append `?sslmode=verify-full&sslrootcert=.cache/supabase-ca.crt` to the PostgreSQL URI in `backend/.env`. The certificate path is relative to the process working directory. [Supabase TLS configuration](https://supabase.com/docs/guides/platform/ssl-enforcement)
+
+From `backend/`, apply `uv run --locked alembic upgrade head`, verify with `uv run --locked alembic check`, then run `uv run --locked python -m seeds.seed`. Use migration credentials with schema creation privileges. Keep the `krikbuzz` schema outside the Data API's exposed schemas and restrict runtime grants to the application tables and sequences.
+
+Alembic serializes migration runs with a transaction-scoped advisory lock and limits schema reflection to `krikbuzz`. Revision 0001 stores team codes, playing XIs, match metadata and user profiles. Profile IDs correspond to Supabase Auth UUIDs and default to the fan role. The seed creates a scheduled T20 match with ID `demo` in one transaction. Conflict handling preserves existing lineups and match progress.
+
+The public `GET /api/matches` returns a list of objects with `id`, `status`, `home_team`, `away_team`, `overs_limit` and `last_seq`. A missing database or connection failure returns HTTP 503.

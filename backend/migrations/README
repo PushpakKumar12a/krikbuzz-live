@@ -1,0 +1,1 @@
+Run uv run alembic upgrade head from backend/. See the root README for setup.
