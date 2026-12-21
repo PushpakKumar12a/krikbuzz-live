@@ -1,0 +1,43 @@
+from functools import lru_cache
+from urllib.parse import urlsplit
+
+from pydantic import SecretStr, field_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=".env", env_file_encoding="utf-8", env_ignore_empty=True, hide_input_in_errors=True
+    )
+
+    cors_origins: list[str] = ["http://localhost:3000", "http://127.0.0.1:3000"]
+    supabase_url: str | None = None
+    supabase_publishable_key: SecretStr | None = None
+    database_url: SecretStr | None = None
+    redis_url: SecretStr | None = None
+
+    @field_validator("redis_url")
+    @classmethod
+    def validate_redis_url(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is None:
+            return None
+        try:
+            uri = urlsplit(value.get_secret_value())
+            port = uri.port
+        except ValueError:
+            raise ValueError("Invalid Redis connection URI") from None
+
+        if not uri.hostname or port == 0 or uri.query or uri.fragment:
+            raise ValueError("Provide a Redis host and a valid port without URL options")
+        if uri.path not in {"", "/"} and not uri.path[1:].isdigit():
+            raise ValueError("Invalid Redis database number")
+        if uri.scheme == "redis" and uri.hostname in {"localhost", "127.0.0.1", "::1", "redis"}:
+            return value
+        if uri.scheme != "rediss" or not uri.password:
+            raise ValueError("Use the authenticated rediss:// TCP connection URI for Upstash")
+        return value
+
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
