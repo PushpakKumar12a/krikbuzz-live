@@ -50,4 +50,14 @@ The first verified session creates a fan profile. On a database failure after pr
 uv run --locked python -m app.modules.admin.grant_admin <verified-user-uuid>
 ```
 
-Role changes take effect on the next protected request. For Phase 1.4, keep the token in browser memory and attach it to authenticated requests. This requires signing in after a full reload. Local storage would persist the token across reloads and expose it to scripts on the origin. An HttpOnly cookie would require a server-side session bridge and CSRF protection.
+Role changes take effect on the next protected request. The account provider keeps the bearer token in tab memory. It checks the session with `GET /api/auth/me` on focus and every minute while visible. A 401 clears the session. Logging out discards the local token without revoking other sessions. A full reload requires signing in again.
+
+Local storage holds the Redux theme preference and, if the user selects “Remember me”, the email address from a successful login. Clearing the checkbox removes that address immediately. Passwords and tokens stay out of local storage. An HttpOnly cookie would require a server-side session bridge and CSRF protection. TanStack Query caches public match and lineup responses independently of authentication.
+
+## Password recovery
+
+The login page links to `/forgot-password`. FastAPI accepts an email at `POST /api/auth/forgot-password` and requests a Supabase recovery email. The redirect uses the request origin only when it matches a configured frontend origin in `CORS_ORIGINS`. The response does not confirm whether an account exists.
+
+Allow each frontend's exact `/reset-password` URL under Supabase Authentication → URL Configuration → Redirect URLs. For local development, use `http://127.0.0.1:3000/reset-password` and `http://localhost:3000/reset-password`. See [Supabase redirect URLs](https://supabase.com/docs/guides/auth/redirect-urls).
+
+The reset page removes the recovery fragment from the address bar and keeps the access token in memory. It sends the new password and Bearer token to `POST /api/auth/reset-password`. Supabase validates the token and updates the password. Both endpoints use the existing authentication rate limit.

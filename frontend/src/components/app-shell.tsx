@@ -1,33 +1,42 @@
 "use client";
 
-import type { ReactNode } from "react";
-import { Button } from "@/components/ui/button";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { usePathname } from "next/navigation";
+import { useEffect, useState, type ReactNode } from "react";
+import { Header } from "@/components/header";
+import { cn } from "@/lib/utils";
+import { AccountProvider } from "@/features/auth/session";
 import { useAppDispatch, useAppSelector } from "@/stores/hooks";
-import { toggleTheme } from "@/stores/preferences.slice";
+import { setTheme } from "@/stores/preferences.slice";
 
 export function AppShell({ children }: { children: ReactNode }) {
-  const theme = useAppSelector((state) => state.preferences.theme);
+  const pathname = usePathname();
+  const isAuthPage = ["/login", "/signup", "/forgot-password", "/reset-password"].includes(pathname);
+  const [client] = useState(() => new QueryClient({
+    defaultOptions: { queries: { staleTime: 30000, retry: 1, refetchOnReconnect: "always" } },
+  }));
+  const theme = useAppSelector(state => state.preferences.theme);
   const dispatch = useAppDispatch();
 
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("krikbuzz-theme");
+      if (saved === "light" || saved === "dark") dispatch(setTheme(saved));
+    } catch { /* Use the default theme. */ }
+  }, [dispatch]);
+
   return (
-    <div
-      className={`${theme === "dark" ? "dark" : ""} min-h-dvh bg-background text-foreground`}
-      style={{ colorScheme: theme }}
-    >
-      <header className="border-b">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 px-5 py-4 sm:px-8">
-          <span className="text-lg font-bold tracking-tight">Krikbuzz Live</span>
-          <Button
-            type="button"
-            variant="outline"
-            aria-pressed={theme === "dark"}
-            onClick={() => dispatch(toggleTheme())}
-          >
-            Dark mode
-          </Button>
+    <QueryClientProvider client={client}>
+      <AccountProvider>
+        <div className={cn(
+          "min-h-dvh bg-background font-sans text-foreground [&_button:enabled]:cursor-pointer [&_a:focus-visible]:outline-3 [&_a:focus-visible]:outline-offset-3 [&_a:focus-visible]:outline-ring",
+          !isAuthPage && theme === "dark" ? "dark scheme-dark" : "scheme-light",
+        )}>
+          <a className="fixed top-2 left-2 z-20 -translate-y-[150%] bg-card p-3 focus:translate-y-0" href="#main">Skip to content</a>
+          {!isAuthPage && <Header />}
+          <main id="main" className={isAuthPage ? "grid min-h-svh place-items-center bg-[#f3f6fa] px-[4%] py-[22px] min-[801px]:px-[5%] min-[801px]:py-[clamp(24px,5svh,64px)] short-desktop:py-6" : pathname === "/" || pathname.startsWith("/matches/") ? "" : "mx-auto w-[92%] max-w-[1360px] py-8"}>{children}</main>
         </div>
-      </header>
-      {children}
-    </div>
+      </AccountProvider>
+    </QueryClientProvider>
   );
 }

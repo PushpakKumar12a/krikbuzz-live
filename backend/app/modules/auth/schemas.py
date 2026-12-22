@@ -11,20 +11,20 @@ def display_name(value: str) -> str:
     return value
 
 
-class Login(BaseModel):
+class RecoveryEmail(BaseModel):
     model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
 
     email: EmailStr
+
+
+class Login(RecoveryEmail):
     password: Annotated[SecretStr, Field(min_length=1, max_length=1024)]
 
 
-class Signup(Login):
-    name: str
+class NewPassword(BaseModel):
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
 
-    @field_validator("name")
-    @classmethod
-    def validate_name(cls, value: str) -> str:
-        return display_name(value)
+    password: SecretStr
 
     @field_validator("password")
     @classmethod
@@ -33,6 +33,15 @@ class Signup(Login):
         if len(password) < 8 or len(password.encode()) > 72:
             raise ValueError("Use at least 8 characters and at most 72 bytes")
         return value
+
+
+class Signup(Login, NewPassword):
+    name: str
+
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, value: str) -> str:
+        return display_name(value)
 
 
 class Profile(BaseModel):

@@ -93,6 +93,39 @@ def test_auth_contract_and_role_source(client):
     assert client.post("/api/matches/demo/simulate", headers=AUTH).status_code == 403
 
 
+def test_password_recovery(monkeypatch):
+    origin = "http://localhost:3000"
+    email = {"email": LOGIN["email"]}
+    password = {"password": LOGIN["password"]}
+    calls = []
+
+    def handle(request):
+        calls.append(request.method)
+        if request.url.path == "/auth/v1/recover":
+            assert request.url.params["redirect_to"] == f"{origin}/reset-password"
+            assert json.loads(request.content) == email
+            return httpx.Response(200, json={})
+        assert request.url.path == "/auth/v1/user"
+        assert request.headers["Authorization"] == AUTH["Authorization"]
+        assert json.loads(request.content) == password
+        return httpx.Response(200, json=IDENTITY)
+
+    with TestClient(auth_app(monkeypatch, handle)) as client:
+        forgot = "/api/auth/forgot-password"
+        reset = "/api/auth/reset-password"
+        assert (
+            client.post(forgot, headers={"origin": "https://other.example"}, json=email).status_code
+            == 403
+        )
+        response = client.post(forgot, headers={"origin": origin}, json=email)
+        assert response.json() == {"status": "ok"}
+        assert response.headers["cache-control"] == "no-store"
+        assert client.post(reset, json=password).status_code == 401
+        assert client.post(reset, headers=AUTH, json={"password": "short"}).status_code == 422
+        assert client.post(reset, headers=AUTH, json=password).json() == {"status": "ok"}
+    assert calls == ["POST", "PUT"]
+
+
 @pytest.mark.parametrize(
     "changes",
     [

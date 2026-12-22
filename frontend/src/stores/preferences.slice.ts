@@ -10,11 +10,14 @@ const preferencesSlice = createSlice({
   name: "preferences",
   initialState,
   reducers: {
+    setTheme(state, action: { payload: PreferencesState["theme"] }) {
+      state.theme = action.payload;
+    },
     toggleTheme(state) {
       state.theme = state.theme === "light" ? "dark" : "light";
     },
   },
 });
 
-export const { toggleTheme } = preferencesSlice.actions;
+export const { setTheme, toggleTheme } = preferencesSlice.actions;
 export default preferencesSlice.reducer;

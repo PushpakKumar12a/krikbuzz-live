@@ -18,6 +18,7 @@ from app.modules.admin.router import router as admin_router
 from app.modules.auth.exceptions import AuthError
 from app.modules.auth.router import router as auth_router
 from app.modules.matches.router import router as matches_router
+from app.modules.teams.router import router as teams_router
 
 
 def create_app() -> FastAPI:
@@ -42,7 +43,9 @@ def create_app() -> FastAPI:
                 await redis.aclose()
 
     app = FastAPI(title="Krikbuzz Live", version="0.1.0", lifespan=lifespan)
+    app.state.frontend_origins = settings.cors_origins
     app.include_router(matches_router)
+    app.include_router(teams_router)
     app.include_router(auth_router)
     app.include_router(admin_router)
     app.add_middleware(

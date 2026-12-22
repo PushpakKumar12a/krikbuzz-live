@@ -57,6 +57,10 @@ class SupabaseAuth:
             return body
 
         code = body.get("error_code")
+        if path == "recover" and code == "user_not_found":
+            return {}
+        if method == "PUT" and path == "user" and response.status_code == 422:
+            raise AuthError(422, "Choose a different password")
         if code == "email_not_confirmed":
             raise AuthError(403, "Confirm your email before signing in")
         if code in ("user_already_exists", "email_exists"):
@@ -83,6 +87,16 @@ class SupabaseAuth:
             return Session.model_validate(body)
         except ValidationError:
             raise AuthUnavailable() from None
+
+    async def send_recovery_email(self, email: str, redirect: str) -> None:
+        await self._request(
+            "POST", "recover", params={"redirect_to": redirect}, json={"email": email}
+        )
+
+    async def update_password(self, token: str, password: str) -> None:
+        await self._request(
+            "PUT", "user", headers={"Authorization": f"Bearer {token}"}, json={"password": password}
+        )
 
     async def verify(self, token: str) -> Identity:
         body = await self._request("GET", "user", headers={"Authorization": f"Bearer {token}"})

@@ -53,6 +53,7 @@ def test_matches_without_database(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr("app.main.get_settings", lambda: settings)
     with TestClient(create_app()) as client:
         assert client.get("/api/matches").status_code == 503
+        assert client.get("/api/teams").status_code == 503
         assert client.get("/api/health").json() == {"status": "ok"}
 
 
@@ -72,6 +73,13 @@ def test_migrated_database(monkeypatch: pytest.MonkeyPatch) -> None:
         demo = next(item for item in response.json() if item["id"] == "demo")
         assert demo["home_team"] != demo["away_team"]
         assert demo["overs_limit"] == 20
+        teams = client.get("/api/teams").json()
+        assert {team["name"] for team in teams} == {demo["home_team"], demo["away_team"]}
+        assert all(len(team["players"]) == 11 for team in teams)
+        assert next(t for t in teams if t["code"] == "MBR")["players"][:2] == [
+            "Kabir Rao",
+            "Amar Nair",
+        ]
 
     asyncio.run(check_constraints(settings))
 

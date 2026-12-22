@@ -19,13 +19,18 @@ async def check_attempts(request: Request) -> None:
     await limit_auth_attempts(request.app.state.redis, address)
 
 
-def get_auth_service(
-    request: Request, session: Annotated[AsyncSession, Depends(get_session)]
-) -> AuthService:
+def get_auth_provider(request: Request) -> SupabaseAuth:
     client = request.app.state.auth_client
     if client is None:
         raise AuthUnavailable()
-    return AuthService(SupabaseAuth(client), session)
+    return SupabaseAuth(client)
+
+
+def get_auth_service(
+    provider: Annotated[SupabaseAuth, Depends(get_auth_provider)],
+    session: Annotated[AsyncSession, Depends(get_session)],
+) -> AuthService:
+    return AuthService(provider, session)
 
 
 def get_token(
