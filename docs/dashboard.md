@@ -4,6 +4,10 @@ The dashboard reads fixtures from `GET /api/matches`. It features a live fixture
 
 Schedule opens the searchable API match list. The Team menu and squad views use `GET /api/teams`. The light theme is the default. The Redux preference is saved in local storage under `krikbuzz-theme`.
 
+## Account avatars
+
+The navbar shows the signed-in user's avatar. Open it to see a larger version, view account details or log out. Boring Avatars renders the Beam design locally using the permanent user ID returned by signup or login. This gives existing users an avatar too. The same ID and palette reproduce the design without storing an image or sending personal details to an external service.
+
 ## Archive and external content
 
 The Archive page, historical scorecards, statistics and video links use four curated international finals in [archive.ts](../frontend/src/features/dashboard/archive.ts). Each entry links to its ICC match report and video. The dashboard counts these cards in Matches and Results and labels them Archive. They never enter the live feed or the API fixture list.

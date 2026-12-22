@@ -130,7 +130,24 @@ test("signup, logout, login and expired bearer session", async ({ page }) => {
   await expect(page).toHaveURL("/");
   await expect(page.getByText(user.name)).toBeVisible();
   expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toContain(session.token);
-  await page.getByRole("button", { name: "Log out" }).click();
+  const account = page.getByRole("button", { name: user.name });
+  const navbarAvatar = account.locator("span svg");
+  const avatar = page.getByRole("img", { name: "Account avatar" });
+  // React generates new SVG mask IDs on mount. Compare the rendered artwork instead.
+  const artwork = (image = avatar.locator("svg")) => image.evaluate(svg =>
+    Array.from(svg.querySelectorAll("rect, path, g"), node =>
+      ["fill", "transform", "d"].map(attr => node.getAttribute(attr))),
+  );
+  await expect(navbarAvatar).toBeVisible();
+  await expect(navbarAvatar).toBeInViewport();
+  const assigned = await artwork(navbarAvatar);
+  expect(assigned.length).toBeGreaterThan(0);
+  await account.click();
+  await expect(avatar).toBeVisible();
+  expect(await artwork()).toEqual(assigned);
+  await page.getByRole("menuitem", { name: "Log out" }).click();
+  await expect(avatar).toHaveCount(0);
+  await expect(navbarAvatar).toHaveCount(0);
   await page.getByRole("link", { name: "Log in" }).click();
   await page.route("**/api/auth/login", route => route.fulfill({ status: 401 }));
   await page.getByLabel("Email address").fill(user.email);
@@ -148,6 +165,12 @@ test("signup, logout, login and expired bearer session", async ({ page }) => {
   await page.getByRole("button", { name: "Log in" }).click();
   await expect(page).toHaveURL("/");
   await expect(page.getByText(user.name)).toBeVisible();
+  await expect(navbarAvatar).toBeVisible();
+  expect(await artwork(navbarAvatar)).toEqual(assigned);
+  await account.click();
+  await expect(avatar).toBeVisible();
+  expect(await artwork()).toEqual(assigned);
+  await page.keyboard.press("Escape");
   await page.evaluate(() => window.dispatchEvent(new Event("focus")));
   await expect(page.getByRole("link", { name: "Log in" })).toBeVisible();
 });

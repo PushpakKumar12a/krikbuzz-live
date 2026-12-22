@@ -1,10 +1,11 @@
 "use client";
 
-import { ArrowUpRight, ChevronDown, LogOut, Moon, Sun } from "lucide-react";
+import { ArrowUpRight, ChevronDown, Moon, Sun } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { LogoMark } from "@/components/logo-mark";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { AccountMenu } from "@/features/auth/account-menu";
 import { useAccount } from "@/features/auth/session";
 import { finals, icc } from "@/features/dashboard/archive";
 import { useTeams } from "@/features/matches/data";
@@ -84,7 +85,7 @@ function Navigation() {
 export function Header() {
   const dispatch = useAppDispatch();
   const dark = useAppSelector(state => state.preferences.theme === "dark");
-  const { user, signOut } = useAccount();
+  const { user } = useAccount();
 
   function switchTheme() {
     dispatch(toggleTheme());
@@ -106,10 +107,7 @@ export function Header() {
             aria-label={dark ? "Switch to light theme" : "Switch to dark theme"}>
             {dark ? <Sun size={19} /> : <Moon size={19} />}
           </button>
-          {user ? <>
-            <span className="max-w-[9ch] truncate" title={user.name}>{user.name}</span>
-            <button className="grid size-9 place-items-center rounded-full hover:bg-black/15" onClick={signOut} aria-label="Log out" title="Log out"><LogOut size={18} /></button>
-          </> : <>
+          {user ? <AccountMenu /> : <>
             <Link className="whitespace-nowrap hover:underline" href="/login">Log in</Link>
             <Link href="/signup" className="rounded-full bg-white px-3 py-2 whitespace-nowrap text-[#00664f] hover:bg-emerald-50 sm:px-5">Sign up</Link>
           </>}
