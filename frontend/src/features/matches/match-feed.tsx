@@ -1,58 +1,130 @@
 "use client";
 
 import { Radio, RefreshCw, WifiOff } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
-import { watchFeed } from "@/lib/realtime/websocket-client";
+import { useState } from "react";
+import { Button } from "@/components/ui/button";
+import { BallMark, Deliveries } from "@/features/scorecard/deliveries";
+import { matchSummary, type Scorecard } from "@/features/scorecard/scorecard";
+import { PlayerTables } from "@/features/scorecard/tables";
+import type { Ball } from "@/lib/realtime/balls";
 import { cn } from "@/lib/utils";
-import { useAppSelector, useAppStore } from "@/stores/hooks";
-import type { Match } from "./data";
+import type { FeedStatus } from "@/stores/realtime.slice";
+import { matchFormat, type Match } from "./data";
+import { Crest, MatchNotice } from "./shared";
+import { feedLabels, useMatchFeed } from "./use-match-feed";
 
-const labels = {
-  connecting: "Connecting…",
-  catchingUp: "Catching up…",
-  connected: "Live",
-  reconnecting: "Reconnecting…",
-  offline: "Offline",
-};
-
-export function MatchFeed({ match }: { match: Match }) {
-  const store = useAppStore();
-  const [initialSeq] = useState(match.last_seq);
-  const watcher = useRef<ReturnType<typeof watchFeed> | null>(null);
-  const feed = useAppSelector(state => state.realtime);
-  const status = feed.matchId === match.id ? feed.status : "connecting";
-  const ball = feed.matchId === match.id ? feed.latest : null;
-
-  useEffect(() => {
-    const connection = watchFeed(store, match.id, initialSeq);
-    watcher.current = connection;
-    return () => {
-      connection.stop();
-      watcher.current = null;
-    };
-  }, [store, match.id, initialSeq]);
-
-  useEffect(() => {
-    watcher.current?.observe(match.last_seq);
-  }, [match.last_seq]);
-
+function Connection({ status, cached }: { status: FeedStatus; cached: boolean }) {
   const connected = status === "connected";
   const Icon = connected ? Radio : status === "offline" ? WifiOff : RefreshCw;
-  return (
-    <section aria-label="Match updates" className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-border bg-muted/35 px-4 py-3">
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 tabular-nums">
-        {ball ? <>
-          <span className="text-sm font-bold tracking-wide">{ball.batting_team}</span>
-          <strong className="text-2xl tracking-tight">{ball.score.runs}/{ball.score.wickets}</strong>
-          <span className="text-sm text-muted-foreground">{ball.score.overs} overs</span>
-          <span className="text-xs text-muted-foreground">Innings {ball.innings}</span>
-        </> : <span className="text-sm text-muted-foreground">Waiting for the score</span>}
+  return <span role="status" className={cn("flex items-center gap-1.5 text-xs font-bold",
+    connected ? "text-highlight" : "text-amber-200")}>
+    <Icon aria-hidden size={16} className={cn(!connected && status !== "offline" && "motion-safe:animate-spin")} />
+    {feedLabels[status]}{!connected && cached && " · Last known score"}
+  </span>;
+}
+
+function Board({ match, ball, card }: { match: Match; ball: Ball; card?: Scorecard | null }) {
+  const { score } = ball;
+  const name = card?.teams.find(t => t.code === ball.batting_team)?.name;
+  const first = ball.innings === 2 && card?.innings[0]?.deliveries.at(-1);
+  const over = card?.innings[ball.innings - 1]?.deliveries.filter(b => b.over === ball.over);
+  const slots = 6 - (score.legal_balls - (ball.over - 1) * 6);
+  const rates = [
+    ["Run rate", score.current_rate?.toFixed(2) ?? "—"],
+    ...(score.target !== null ? [["Required", score.required_rate?.toFixed(2) ?? "—"], ["Target", score.target.toString()]] :
+      [["Balls left", (match.overs_limit * 6 - score.legal_balls).toString()]]),
+  ];
+
+  return <>
+    <div className="mt-5 grid items-center gap-5 md:grid-cols-[1fr_auto]">
+      <div className="flex items-center gap-4 sm:gap-5">
+        {name && <Crest name={name} className="w-16 drop-shadow-lg sm:w-24" />}
+        <div>
+          <p className="font-semibold tracking-tight text-emerald-50 sm:text-lg">{name ?? ball.batting_team}</p>
+          <div className="flex items-baseline gap-3 tabular-nums">
+            <strong className="font-sport text-[56px] leading-none tracking-tight sm:text-[72px]">{score.runs}/{score.wickets}</strong>
+            <span className="text-sm font-semibold text-emerald-50 sm:text-base">{score.overs} overs</span>
+          </div>
+        </div>
       </div>
-      <div role="status" className={cn("flex items-center gap-2 text-sm font-semibold",
-        connected ? "text-emerald-700 dark:text-emerald-300" : "text-muted-foreground")}>
-        <Icon aria-hidden size={16} className={cn(!connected && status !== "offline" && "motion-safe:animate-spin")} />
-        {labels[status]}{!connected && ball && " · Last known score"}
+      <dl className="flex gap-6 divide-x divide-white/20 md:gap-8">
+        {rates.map(([label, value]) => <div key={label} className="pr-6 last:pr-0 md:pr-8">
+          <dt className="text-xs font-medium text-emerald-50/85 sm:text-sm">{label}</dt>
+          <dd className="mt-0.5 text-xl font-bold tabular-nums sm:text-3xl">{value}</dd>
+        </div>)}
+      </dl>
+    </div>
+    <div className="mt-5 flex flex-wrap items-baseline justify-between gap-2">
+      <p className="font-bold text-highlight">{matchSummary(ball, match.overs_limit)}</p>
+      {first && <p className="text-sm font-semibold">{first.batting_team} {first.score.runs}/{first.score.wickets} ({first.score.overs} ov)</p>}
+    </div>
+    {over && <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-white/15 pt-4">
+      <span className="text-sm font-semibold">Over {ball.over}</span>
+      <div className="flex flex-wrap gap-1.5">
+        {over.map(b => <BallMark key={b.seq} ball={b} dark />)}
+        {!ball.innings_complete && Array.from({ length: slots }, (_, i) =>
+          <span key={"slot" + i} aria-hidden className="size-8 rounded-full border border-dashed border-white/35" />)}
       </div>
+      <span className="text-sm text-emerald-50">{ball.over_runs} {ball.over_runs === 1 ? "run" : "runs"}</span>
+      {ball.extras.no_balls > 0 && !ball.innings_complete && <span className="text-xs font-bold text-highlight">Free hit next</span>}
+    </div>}
+  </>;
+}
+
+function InningsView({ card }: { card: Scorecard }) {
+  const [first, setFirst] = useState(false);
+  const [showBalls, setShowBalls] = useState(false);
+  const index = first ? 0 : card.innings.length - 1;
+  const side = card.innings[index];
+  return <div className="mt-5">
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <div role="group" aria-label="Innings" className="flex rounded-xl bg-muted p-1">
+        {card.innings.map((innings, i) => (
+          <button key={innings.team} aria-pressed={index === i} onClick={() => setFirst(i === 0 && card.innings.length > 1)}
+            className="rounded-lg px-3 py-2 text-sm font-semibold text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-sm">
+            {innings.team} · {i ? "2nd" : "1st"} innings
+          </button>
+        ))}
+      </div>
+      <a href="#squads" className="text-sm font-semibold text-accent hover:underline">Squads ↓</a>
+    </div>
+    <div className="mt-4 flex gap-6 border-b border-border lg:hidden">
+      {["Scorecard", "Ball by ball"].map((label, i) => <button key={label} aria-pressed={showBalls === !!i}
+        onClick={() => setShowBalls(!!i)}
+        className="border-b-[3px] border-transparent py-3 text-sm font-bold text-muted-foreground aria-pressed:border-emerald-600 aria-pressed:text-accent">
+        {label}
+      </button>)}
+    </div>
+    <div className="mt-4 grid items-start gap-6 lg:grid-cols-[minmax(0,1.65fr)_minmax(360px,1fr)]">
+      <section className={cn("min-w-0 lg:block", showBalls && "hidden")}>
+        <h2 className="mb-4 hidden text-xl font-bold tracking-tight lg:block">Scorecard</h2>
+        <PlayerTables card={card} side={side} />
+      </section>
+      <section className={cn("min-w-0 lg:block", !showBalls && "hidden")}>
+        <h2 className="mb-4 hidden text-xl font-bold tracking-tight lg:block">Ball by ball</h2>
+        <Deliveries key={index} side={side} card={card} />
+      </section>
+    </div>
+  </div>;
+}
+
+export function MatchFeed({ match }: { match: Match }) {
+  const { ball, card, status, error, retry } = useMatchFeed(match);
+  return <>
+    <section aria-label="Match updates" className="relative isolate mt-5 overflow-hidden rounded-[20px] bg-linear-to-br from-[#00362f] via-[#045a50] to-[#003b41] p-4 text-white sm:p-7">
+      <div aria-hidden className="pointer-events-none absolute -top-40 -right-28 -z-10 size-[500px] rounded-full border-[50px] border-white/4 ring-1 ring-white/5 outline-80 outline-white/2" />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs font-bold tracking-wider text-emerald-50/85 uppercase">
+          {matchFormat(match)}{match.id === "demo" && " · Demo"}{ball && " · Innings " + ball.innings}
+        </p>
+        <Connection status={status} cached={!!ball} />
+      </div>
+      {ball ? <Board match={match} ball={ball} card={card} /> : <p className="py-8">Waiting for the score</p>}
     </section>
-  );
+    {card && ball ? <InningsView key={ball.cycle} card={card} /> :
+      <div className="mt-5"><MatchNotice>{error ? <>
+        Scorecard unavailable.
+        <Button variant="outline" onClick={() => retry()}>Retry scorecard</Button>
+      </> : "Loading scorecard…"}</MatchNotice></div>}
+  </>;
 }

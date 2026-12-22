@@ -6,6 +6,9 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { matchFormat, matchPath, statusLabel, type Match } from "@/features/matches/data";
 import { Crest, MatchNotice } from "@/features/matches/shared";
+import { feedLabels } from "@/features/matches/use-match-feed";
+import { matchSummary } from "@/features/scorecard/scorecard";
+import { useAppSelector } from "@/stores/hooks";
 import { cn } from "@/lib/utils";
 import { finals, type Final } from "./archive";
 
@@ -42,6 +45,9 @@ export function ResultCard({ final }: { final: Final }) {
 }
 
 function FixtureCard({ match }: { match: Match }) {
+  const feed = useAppSelector(state => match.status === "live" && state.realtime.matchId === match.id ? state.realtime : null);
+  const ball = feed?.latest;
+  const cardData = feed?.card;
   return (
     <article className={card}>
       <Link href={matchPath(match)}>
@@ -49,18 +55,25 @@ function FixtureCard({ match }: { match: Match }) {
           <span className={cn("flex items-center gap-1.5 text-[10.5px] font-extrabold tracking-widest uppercase",
             { live: "text-destructive", scheduled: "text-blue-700 dark:text-blue-300", completed: "text-muted-foreground" }[match.status])}>
             {match.status === "live" && <span className="size-2 rounded-full bg-current" />}
-            {statusLabel[match.status]}
+            {feed && ball ? feedLabels[feed.status] : statusLabel[match.status]}
           </span>
           <span>{matchFormat(match)}{match.id === "demo" && " · Demo match"}</span>
         </div>
         <div className="space-y-2">
-          {[match.home_team, match.away_team].map(name => (
-            <div key={name} className="flex h-7 items-center gap-2.5 font-bold tracking-tight">
+          {[match.home_team, match.away_team].map(name => {
+            const code = cardData?.teams.find(t => t.name === name)?.code;
+            const score = cardData?.innings.find(i => i.team === code)?.deliveries.at(-1)?.score;
+            return <div key={name} className="flex h-7 items-center gap-2 font-bold tracking-tight">
               <Crest name={name} className="w-7" /><span className="truncate">{name}</span>
-            </div>
-          ))}
+              {score && <span className="ml-auto shrink-0 tabular-nums">
+                <span className="text-xs font-medium text-muted-foreground">({score.overs})</span> {score.runs}/{score.wickets}
+              </span>}
+            </div>;
+          })}
         </div>
-        <p className="mt-3 mb-2.5 text-[13px] font-medium">{match.overs_limit} overs per side</p>
+        <p className="mt-3 mb-2.5 text-[13px] font-medium">{ball ?
+          (feed.status === "connected" ? matchSummary(ball, match.overs_limit) : "Last known score") :
+          match.overs_limit + " overs per side"}</p>
       </Link>
       <div className={actions}>
         <Link href={matchPath(match)}>View match<ChevronRight size={14} aria-hidden /></Link>

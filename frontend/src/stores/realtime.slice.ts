@@ -1,5 +1,6 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type { Ball } from "@/lib/realtime/balls";
+import { appendDelivery, buildCard, type Scorecard, type Snapshot } from "@/features/scorecard/scorecard";
 
 export type FeedStatus = "connecting" | "catchingUp" | "connected" | "reconnecting" | "offline";
 
@@ -7,17 +8,18 @@ interface RealtimeState {
   matchId: string | null;
   status: FeedStatus;
   latest: Ball | null;
+  card: Scorecard | null;
+  pending: Ball[];
 }
 
-const initialState: RealtimeState = { matchId: null, status: "connecting", latest: null };
+const initialState: RealtimeState = { matchId: null, status: "connecting", latest: null, card: null, pending: [] };
 
 const realtime = createSlice({
   name: "realtime",
   initialState,
   reducers: {
     watchMatch(state, { payload }: PayloadAction<string>) {
-      if (payload !== state.matchId) state.latest = null;
-      state.matchId = payload;
+      if (payload !== state.matchId) return { ...initialState, matchId: payload };
       state.status = "connecting";
     },
     setFeedStatus(state, { payload }: PayloadAction<FeedStatus>) {
@@ -26,10 +28,23 @@ const realtime = createSlice({
     applyBall(state, { payload }: PayloadAction<Ball>) {
       if (state.matchId !== payload.match_id) return;
       if (state.latest && payload.seq !== state.latest.seq + 1) return;
+      if (payload.cycle !== state.latest?.cycle) {
+        state.card = null;
+        state.pending = [];
+      }
       state.latest = payload;
+      if (state.card) appendDelivery(state.card, payload);
+      else state.pending.push(payload);
+    },
+    loadCard(state, { payload }: PayloadAction<Snapshot>) {
+      const first = payload.balls[0];
+      if (state.card || !state.latest || first.match_id !== state.matchId ||
+          first.cycle !== state.latest.cycle || first.seq > state.latest.seq) return;
+      state.card = buildCard(payload, state.pending, state.latest.seq);
+      state.pending = [];
     },
   },
 });
 
-export const { watchMatch, setFeedStatus, applyBall } = realtime.actions;
+export const { watchMatch, setFeedStatus, applyBall, loadCard } = realtime.actions;
 export default realtime.reducer;

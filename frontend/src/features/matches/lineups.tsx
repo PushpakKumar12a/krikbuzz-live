@@ -59,26 +59,29 @@ export function MatchDetails({ id }: { id: string }) {
           {matches => {
             const match = matches.find(item => item.id === id);
             if (!match) return <SectionTitle>Match not found</SectionTitle>;
+            const live = match.status === "live";
             return <>
               <h1 className="text-[clamp(24px,2vw,30px)] leading-tight font-bold tracking-tight">
                 {match.home_team} vs {match.away_team}
               </h1>
+              {live ? <MatchFeed key={match.id} match={match} /> : <>
               <p className="mt-3 flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
-                {match.status !== "live" && <MatchStatus status={match.status} />}
+                <MatchStatus status={match.status} />
                 {matchFormat(match)} · {match.overs_limit} overs per side
               </p>
-              {match.status === "live" && <MatchFeed key={match.id} match={match} />}
               <div className="mt-3 flex gap-6 overflow-x-auto border-b border-border font-semibold whitespace-nowrap">
                 <a href="#squads" className="border-b-[3px] border-emerald-600 py-3 text-emerald-700 dark:text-emerald-300">Squads</a>
                 <Link href="/matches" className="flex items-center gap-2 hover:underline"><CalendarDays size={16} />Schedule</Link>
                 <Link href="/teams" className="flex items-center gap-2 hover:underline"><Users size={16} />All teams</Link>
                 <a href="#videos" className="self-center hover:underline">Featured videos</a>
               </div>
-              <div className="grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(300px,1fr)]">
-                <section id="squads" aria-label="Squads">
+              </>}
+              <div className={live ? "mt-8 border-t border-border pt-6" : "grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(300px,1fr)]"}>
+                <section id="squads" aria-label="Squads" className="scroll-mt-5">
+                  {live && <h2 className="text-xl font-bold">Squads</h2>}
                   <Lineups match={match} />
                 </section>
-                <aside className="pt-6 lg:border-l lg:border-border lg:pl-6"><Videos sidebar /></aside>
+                {!live && <aside className="pt-6 lg:border-l lg:border-border lg:pl-6"><Videos sidebar /></aside>}
               </div>
             </>;
           }}

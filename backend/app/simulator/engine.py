@@ -41,6 +41,8 @@ def advance(previous: Checkpoint, *, match_id: str) -> tuple[Checkpoint, dict]:
         "batting_team": before.batting_team.code,
         "striker_id": before.striker_id,
         "non_striker_id": before.non_striker_id,
+        "next_striker_id": after.striker_id,
+        "next_non_striker_id": after.non_striker_id,
         "bowler_id": ball.bowler_id,
         "bat_runs": ball.bat_runs,
         "extras": asdict(ball.extras),

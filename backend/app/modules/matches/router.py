@@ -7,7 +7,7 @@ from sqlalchemy.exc import TimeoutError as PoolTimeout
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.dependencies import get_session
-from app.modules.matches.repository import balls_since, list_matches
+from app.modules.matches.repository import balls_since, list_matches, scorecard
 
 router = APIRouter(prefix="/api/matches", tags=["matches"])
 
@@ -44,3 +44,20 @@ async def balls(
     if events is None:
         raise HTTPException(404, "Match not found")
     return {"balls": events}
+
+
+@router.get("/{match_id}/scorecard")
+async def match_scorecard(
+    match_id: str,
+    cycle: Annotated[int, Query(ge=1, le=2**31 - 1)],
+    response: Response,
+    session: Annotated[AsyncSession, Depends(get_session)],
+):
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        snapshot = await scorecard(session, match_id, cycle)
+    except (DBAPIError, PoolTimeout, OSError):
+        raise HTTPException(503, "Scorecard unavailable") from None
+    if snapshot is None:
+        raise HTTPException(404, "Match cycle not found")
+    return snapshot

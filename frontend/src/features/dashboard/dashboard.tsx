@@ -6,6 +6,9 @@ import Link from "next/link";
 import { useState } from "react";
 import { matchFormat, matchPath, useMatches, type Match } from "@/features/matches/data";
 import { DataView, MatchNotice } from "@/features/matches/shared";
+import { useMatchFeed } from "@/features/matches/use-match-feed";
+import { matchSummary } from "@/features/scorecard/scorecard";
+import { useAppSelector } from "@/stores/hooks";
 import { finals, icc } from "./archive";
 import { ScoreStrip } from "./score-strip";
 import { Videos } from "./videos";
@@ -17,6 +20,24 @@ const shortcuts = [
   ["Video highlights", "#videos"], ["ICC rankings", icc + "/rankings"],
   ["Champions Trophy 2025", finals[0].report], ["T20 World Cup 2024", finals[2].report],
 ];
+
+function LiveObserver({ match }: { match: Match }) {
+  useMatchFeed(match);
+  return null;
+}
+
+function FeaturedScore({ match }: { match: Match }) {
+  const feed = useAppSelector(state => state.realtime.matchId === match.id ? state.realtime : null);
+  const ball = feed?.latest;
+  if (!ball) return null;
+  return <Link href={matchPath(match)} className="mb-3 flex items-center justify-between gap-2 rounded-xl bg-stadium px-4 py-3 text-white">
+    <div>
+      <p className="text-lg font-bold tabular-nums">{ball.batting_team} {ball.score.runs}/{ball.score.wickets} <span className="text-sm font-medium">({ball.score.overs} ov)</span></p>
+      <p className="text-xs font-medium text-highlight">{feed.status === "connected" ? matchSummary(ball, match.overs_limit) : "Last known score"}</p>
+    </div>
+    <ChevronRight aria-hidden size={18} />
+  </Link>;
+}
 
 function Featured({ match }: { match: Match }) {
   const href = matchPath(match);
@@ -34,6 +55,7 @@ function Featured({ match }: { match: Match }) {
           <h1 className="mb-3 text-[clamp(26px,2.3vw,36px)] leading-[1.13] font-[750] tracking-[-.035em] text-balance">
             <Link className="hover:underline" href={href}>{match.home_team} vs {match.away_team}</Link>
           </h1>
+          {match.status === "live" && <FeaturedScore match={match} />}
           <ul className="divide-y divide-border text-[15px] font-medium">
             {[[href, "Match overview and format"], [href + "#squads", "Both squads and batting orders"]].map(([url, title]) => (
               <li key={url}>
@@ -78,6 +100,7 @@ export function Dashboard() {
 
   return (
     <div className="min-h-dvh bg-card pb-12 dark:bg-background">
+      {featured?.status === "live" && <LiveObserver key={featured.id} match={featured} />}
       <div className="bg-linear-to-b from-[#edf1f3] to-card pt-4 dark:from-[#121e23] dark:to-background">
         <div className={wrap}>
           <DataView query={query} label="matches">

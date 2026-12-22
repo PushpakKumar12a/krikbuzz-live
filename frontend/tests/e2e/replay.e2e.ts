@@ -9,13 +9,17 @@ function ball(seq: number) {
   return {
     type: "ball", match_id: "demo", seq, cycle: 1, innings: 1, batting_team: "MBR",
     runs: 1, wicket: null, legal: true,
-    score: { runs: seq, wickets: 2, overs: "7." + (seq - 42), current_rate: 6, target: null },
+    over: 8, striker_id: 1, non_striker_id: 2, bowler_id: 22, dismissed_id: null, bat_runs: 1,
+    extras: { wides: 0, no_balls: 0, byes: 0, leg_byes: 0 }, free_hit: false,
+    over_complete: false, over_runs: seq - 42, innings_complete: false, result: null,
+    score: { runs: seq, wickets: 2, overs: "7." + (seq - 42), legal_balls: seq, current_rate: 6, target: null, required_rate: null },
   };
 }
 
 async function open(page: Page) {
   await page.route("**/api/matches", route => route.fulfill({ json: [fixture] }));
   await page.route("**/api/teams", route => route.fulfill({ json: [] }));
+  await page.route("**/api/matches/demo/scorecard?*", route => route.fulfill({ status: 503 }));
   const sockets: WebSocketRoute[] = [];
   await page.routeWebSocket(/\/ws\?matchId=demo&since=\d+$/, socket => {
     sockets.push(socket);

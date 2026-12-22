@@ -3,6 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from app.modules.matches.models import Match
+from app.modules.players.models import Player
 from app.modules.scoring.models import Ball
 from app.modules.teams.models import Team
 
@@ -32,3 +33,25 @@ async def balls_since(session: AsyncSession, match_id: str, since: int) -> list[
     if not events and await session.scalar(select(Match.id).where(Match.id == match_id)) is None:
         return None
     return events
+
+
+async def scorecard(session: AsyncSession, match_id: str, cycle: int) -> dict | None:
+    """Bound the initial scorecard to one simulation cycle, including its first innings."""
+    statement = (
+        select(Ball).where(Ball.match_id == match_id, Ball.cycle == cycle).order_by(Ball.seq)
+    )
+    balls = [ball.event() for ball in await session.scalars(statement)]
+    if not balls:
+        return None
+    roster = (
+        select(Team.code, Team.name, Player.id, Player.name)
+        .join(Player, Player.team_code == Team.code)
+        .join(Match, (Match.home_code == Team.code) | (Match.away_code == Team.code))
+        .where(Match.id == match_id)
+        .order_by(Team.code, Player.batting_order)
+    )
+    teams = {}
+    for code, team, player_id, name in await session.execute(roster):
+        side = teams.setdefault(code, {"code": code, "name": team, "players": []})
+        side["players"].append({"id": player_id, "name": name})
+    return {"teams": list(teams.values()), "balls": balls}

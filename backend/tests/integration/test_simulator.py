@@ -93,6 +93,24 @@ def test_concurrent_writers_recovery_and_public_history(settings, match_id, monk
         assert client.get(path + f"?since={len(events)}").json() == {"balls": []}
         assert events[-1]["cycle"] == 2 and events[-1]["innings"] == 1
         assert events[-2]["result"] is not None and events[-2]["cycle"] == 1
+        card = f"/api/matches/{match_id}/scorecard"
+        assert client.get(card + "?cycle=0").status_code == 422
+        assert client.get(card + "?cycle=3").status_code == 404
+        first = client.get(card + "?cycle=1")
+        assert first.headers["cache-control"] == "no-store"
+        assert first.json()["balls"] == events[:-1]
+        assert client.get(card + "?cycle=2").json()["balls"] == events[-1:]
+        teams = first.json()["teams"]
+        assert {team["code"] for team in teams} == {"MBR", "BLZ"}
+        ids = {player["id"] for team in teams for player in team["players"]}
+        assert len(ids) == 22
+        assert all(b["bowler_id"] in ids and b["striker_id"] in ids for b in events)
+        for previous, current in zip(events, events[1:], strict=False):
+            if previous["innings_complete"]:
+                assert previous["next_striker_id"] is None
+            else:
+                assert previous["next_striker_id"] == current["striker_id"]
+                assert previous["next_non_striker_id"] == current["non_striker_id"]
         match = next(m for m in client.get("/api/matches").json() if m["id"] == match_id)
         assert match["last_seq"] == len(events) and match["status"] == "live"
 

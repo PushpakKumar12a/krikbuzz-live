@@ -26,13 +26,21 @@ For the optional Socket.IO transport use path `/api/socket.io/`, WebSocket trans
 
 ## Match Centre recovery
 
-Open `/matches/demo` while the match is live. The compact score panel owns one native connection. Scheduled fixtures keep their normal Upcoming badge and the existing match-list refresh detects the transition to live.
+Open `/matches/demo` while the match is live. The Match Centre uses one native connection. On the dashboard, the featured live fixture uses a single connection shared by the score strip and featured panel. Scheduled fixtures keep their normal Upcoming badge and the existing match-list refresh detects the transition to live.
 
 - The first subscription starts one delivery behind the latest known sequence, floored at zero. Each delivery includes the complete current score. This avoids downloading earlier match cycles. A full reload starts a fresh snapshot.
 - Redux keeps the active match ID, the last applied delivery and connection status in memory. When a connection drops, the panel labels the retained score and reconnects from that delivery. Changing matches clears the previous score. Leaving the page closes the connection and cancels pending repairs and timers.
 - The client validates frames and ignores duplicates. On a gap, it holds up to 64 distinct later deliveries and requests `GET /api/matches/{id}/balls?since=<cursor>`. It applies only consecutive sequences and drains buffered deliveries as their predecessors arrive. A newer match-list sequence can also trigger a repair. An incomplete repair, invalid frame or overflow forces a new subscription from the last applied delivery.
 - A 12-second connection deadline and 10-second heartbeat detect failed connections. After 25 seconds without a valid frame, the client reconnects. Retries use a randomized delay between half and all of a doubling interval starting at 500 ms and capped at 30 seconds. The browser pauses retries offline and resumes when connectivity returns.
 - Standalone Next development on port 3000 connects directly to FastAPI on port 8000 for WebSockets. Set `NEXT_PUBLIC_API_URL` to the API origin for a separate backend. The default production build uses the page origin with secure WebSockets on HTTPS.
+
+## Scorecard and delivery history
+
+The public endpoint `GET /api/matches/{id}/scorecard?cycle=2` returns `teams` with player IDs and names in batting order, and `balls` for just that cycle in increasing sequence order. The cycle is a positive integer taken from a verified ball on the live stream. Missing or invalid cycle parameters return 422. An unknown or empty match cycle returns 404. Database unavailability returns 503. Successful responses use `Cache-Control: no-store`. The mandatory cursor-based history endpoint continues to span cycles.
+
+The first delivery identifies which cycle to load. The client keeps incoming deliveries while the initial request is in flight. It applies the snapshot only through the current socket cursor, appends any newer deliveries already held locally, and ignores responses for a previous cycle. Subsequent deliveries update the current innings incrementally. Both innings remain selectable during a chase. A new match cycle clears the old scorecard and the delivery history.
+
+The score, overs, wickets, current rate, target, required rate and result come directly from the simulator. The frontend totals the credited events for each player using the [scoring conventions](cricket-scoring-rules.md). The striker before each delivery receives the credited bat runs. The optional `next_striker_id` and `next_non_striker_id` fields identify who is still batting after a delivery. Older events without those fields can still be displayed. An asterisk identifies the next striker when known. The delivery feed uses the attempted ball number, so a wide or no-ball can repeat a number. The scoreboard always uses completed legal balls.
 
 Run `bun test src` and `bun run test:e2e` from `frontend/`. The desktop and mobile browser checks cover server closure, offline recovery, overlapping history and live frames, and failed repairs. For a manual check, open the live match, put the browser offline for several deliveries, and inspect the next WebSocket request and received sequences. In an isolated local run, Chrome went offline after sequence 19 and resumed with `since=19`. The next five frames contained 20 through 24 exactly once. This used a local Next.js production build, FastAPI, the simulator and PostgreSQL with the shared database reader. Hosted reconnection remains unverified.
 
@@ -50,5 +58,6 @@ Two independent FastAPI/Uvicorn servers ran on separate loopback ports in one Py
 | --- | --- | --- | --- | --- | --- |
 | Initial | 250/250 | 138.6 ms | 195.7 ms | 196.2 ms | 196.3 ms |
 | Full suite | 250/250 | 172.5 ms | 525.8 ms | 526.2 ms | 526.3 ms |
+| Phase 2.5 | 250/250 | 76.4 ms | 162.1 ms | 162.5 ms | 162.6 ms |
 
 These short local measurements do not establish deployed latency, long-term throughput or cold-start performance. Repeat the 50-client check against the hosted URL and reconnect across the function duration boundary before evaluation.
