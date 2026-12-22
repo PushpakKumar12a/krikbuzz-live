@@ -10,6 +10,7 @@ from app.database.base import SCHEMA, Base
 from app.database.session import create_engine
 from app.modules.matches.models import Match  # noqa: F401
 from app.modules.players.models import Player  # noqa: F401
+from app.modules.scoring.models import Ball  # noqa: F401
 from app.modules.users.models import User  # noqa: F401
 
 if context.config.config_file_name:

@@ -6,6 +6,7 @@ import { Card } from "@/components/ui/card";
 import { finals } from "@/features/dashboard/archive";
 import { Videos } from "@/features/dashboard/videos";
 import { matchFormat, useMatches, useTeams, type Match } from "./data";
+import { MatchFeed } from "./match-feed";
 import { Crest, DataView, MatchStatus, SectionTitle } from "./shared";
 
 export function Lineups({ match }: { match?: Match }) {
@@ -63,9 +64,10 @@ export function MatchDetails({ id }: { id: string }) {
                 {match.home_team} vs {match.away_team}
               </h1>
               <p className="mt-3 flex flex-wrap items-center gap-3 text-sm text-muted-foreground">
-                <MatchStatus status={match.status} />
+                {match.status !== "live" && <MatchStatus status={match.status} />}
                 {matchFormat(match)} · {match.overs_limit} overs per side
               </p>
+              {match.status === "live" && <MatchFeed key={match.id} match={match} />}
               <div className="mt-3 flex gap-6 overflow-x-auto border-b border-border font-semibold whitespace-nowrap">
                 <a href="#squads" className="border-b-[3px] border-emerald-600 py-3 text-emerald-700 dark:text-emerald-300">Squads</a>
                 <Link href="/matches" className="flex items-center gap-2 hover:underline"><CalendarDays size={16} />Schedule</Link>

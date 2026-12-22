@@ -224,7 +224,10 @@ def test_database_roles_and_repeated_login(monkeypatch):
         asyncio.run(promote_test_user(settings))
         assert client.post("/api/auth/login", json=LOGIN).json()["user"]["role"] == "admin"
         assert client.get("/api/auth/me", headers=AUTH).json()["role"] == "admin"
-        assert client.post("/api/matches/demo/simulate", headers=AUTH).status_code == 501
+        tick = client.post("/api/matches/demo/simulate", headers=AUTH)
+        assert tick.status_code == 200
+        assert tick.json()["last_seq"] >= 1
+        assert client.post("/api/matches/missing/simulate", headers=AUTH).status_code == 404
 
 
 async def promote_test_user(settings):

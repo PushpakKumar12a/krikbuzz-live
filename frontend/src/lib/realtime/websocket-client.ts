@@ -1,0 +1,184 @@
+import { applyBall, setFeedStatus, watchMatch, type FeedStatus } from "@/stores/realtime.slice";
+import type { AppStore } from "@/stores/store";
+import { frame, historySince, OrderedFeed } from "./balls";
+
+export function socketUrl(origin: string, matchId: string, since: number) {
+  const url = new URL("/ws", origin);
+  url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
+  url.searchParams.set("matchId", matchId);
+  url.searchParams.set("since", String(since));
+  return url.href;
+}
+
+export function retryDelay(failures: number) {
+  const cap = Math.min(30_000, 500 * 2 ** failures);
+  return Math.round(cap * (0.5 + Math.random() / 2));
+}
+
+export function watchFeed(store: AppStore, id: string, lastSeq: number) {
+  store.dispatch(watchMatch(id));
+  // Each delivery contains the full score. On first visit request the latest snapshot.
+  // All later connections use the last delivery actually committed to Redux.
+  const firstCursor = Math.max(0, lastSeq - 1);
+  const cursor = () => store.getState().realtime.latest?.seq ?? firstCursor;
+  const status = (value: FeedStatus) => store.dispatch(setFeedStatus(value));
+  const apiOrigin = process.env.NEXT_PUBLIC_API_URL ||
+    (process.env.NODE_ENV === "development" && location.port === "3000"
+      ? "http://127.0.0.1:8000" : location.origin);
+
+  let target = lastSeq;
+  let failures = 0;
+  let retry: number | undefined;
+  let active: WebSocket | undefined;
+  let cancelAttempt: (() => void) | undefined;
+  let recover: (() => void) | undefined;
+  let suspended = false;
+
+  function disconnect() {
+    window.clearTimeout(retry);
+    const socket = active;
+    active = undefined;
+    recover = undefined;
+    cancelAttempt?.();
+    cancelAttempt = undefined;
+    socket?.close();
+  }
+
+  function reconnect() {
+    disconnect();
+    if (suspended || !navigator.onLine) {
+      status("offline");
+      return;
+    }
+    status("reconnecting");
+    retry = window.setTimeout(connect, retryDelay(failures++));
+  }
+
+  function connect() {
+    if (suspended || active) return;
+    if (!navigator.onLine) return reconnect();
+    window.clearTimeout(retry);
+    const feed = new OrderedFeed(id, cursor(), ball => store.dispatch(applyBall(ball)));
+    let socket: WebSocket;
+    try {
+      socket = new WebSocket(socketUrl(apiOrigin, id, feed.since));
+    } catch {
+      reconnect();
+      return;
+    }
+    active = socket;
+    const controller = new AbortController();
+    const current = () => active === socket;
+    const fail = () => { if (current()) reconnect(); };
+    let deadline = window.setTimeout(fail, 12_000);
+    let heartbeat: number | undefined;
+    let repairing = false;
+
+    cancelAttempt = () => {
+      controller.abort();
+      window.clearTimeout(deadline);
+      window.clearInterval(heartbeat);
+    };
+
+    function updateStatus() {
+      if (feed.hasGap || feed.since < target) {
+        status("catchingUp");
+      } else {
+        status("connected");
+      }
+    }
+
+    async function repair() {
+      if (repairing || !current()) return;
+      repairing = true;
+      status("catchingUp");
+      try {
+        const missed = await historySince(id, feed.since, controller.signal);
+        if (!current()) return;
+        for (const event of missed) feed.receive(event);
+        if (feed.hasGap || feed.since < target) {
+          fail();
+          return;
+        }
+        updateStatus();
+      } catch {
+        fail();
+      } finally {
+        repairing = false;
+      }
+    }
+
+    socket.onopen = () => {
+      if (!current()) return;
+      recover = repair;
+      // A completed handshake alone doesn't mean a cached score is current.
+      if (store.getState().realtime.latest) status("catchingUp");
+      else updateStatus();
+      window.clearTimeout(deadline);
+      deadline = window.setTimeout(fail, 25_000);
+      heartbeat = window.setInterval(() => {
+        if (socket.readyState === WebSocket.OPEN) socket.send("ping");
+      }, 10_000);
+    };
+
+    socket.onmessage = message => {
+      if (!current()) return;
+      try {
+        const event = frame.parse(JSON.parse(message.data));
+        window.clearTimeout(deadline);
+        deadline = window.setTimeout(fail, 25_000);
+        if (event.type === "pong") {
+          if (feed.since < target) void repair();
+          else updateStatus();
+          return;
+        }
+        feed.receive(event);
+        target = Math.max(target, event.seq);
+        if (feed.hasGap) {
+          void repair();
+        } else {
+          failures = 0;
+          updateStatus();
+        }
+      } catch {
+        fail();
+      }
+    };
+    socket.onclose = fail;
+    socket.onerror = fail;
+  }
+
+  function pause() {
+    suspended = true;
+    disconnect();
+    status("offline");
+  }
+
+  function resume() {
+    suspended = false;
+    connect();
+  }
+
+  window.addEventListener("online", resume);
+  window.addEventListener("offline", pause);
+  window.addEventListener("pagehide", pause);
+  window.addEventListener("pageshow", resume);
+  connect();
+
+  return {
+    observe(seq: number) {
+      // The existing match-list refresh can also reveal a missing final notification.
+      if (seq <= target) return;
+      target = seq;
+      if (seq > cursor()) recover?.();
+    },
+    stop() {
+      suspended = true;
+      disconnect();
+      window.removeEventListener("online", resume);
+      window.removeEventListener("offline", pause);
+      window.removeEventListener("pagehide", pause);
+      window.removeEventListener("pageshow", resume);
+    },
+  };
+}

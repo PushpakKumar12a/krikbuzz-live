@@ -1,4 +1,7 @@
-from sqlalchemy import BigInteger, CheckConstraint, ForeignKey, String
+from datetime import datetime
+
+from sqlalchemy import BigInteger, CheckConstraint, DateTime, ForeignKey, String
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.database.base import Base
@@ -20,3 +23,5 @@ class Match(Base):
     overs_limit: Mapped[int]
     last_seq: Mapped[int] = mapped_column(BigInteger, server_default="0")
     status: Mapped[str] = mapped_column(String(16), server_default="scheduled")
+    simulation: Mapped[dict | None] = mapped_column(JSONB(none_as_null=True))
+    last_ball_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

@@ -1,0 +1,72 @@
+"""Redis carries committed high-water marks. PostgreSQL holds the actual events."""
+
+import asyncio
+import json
+import logging
+import random
+from collections.abc import Callable
+
+from redis.asyncio import Redis
+from redis.exceptions import RedisError
+from sqlalchemy import func, select, update
+from sqlalchemy.exc import SQLAlchemyError
+from sqlalchemy.ext.asyncio import async_sessionmaker
+
+from app.modules.scoring.models import Ball
+
+logger = logging.getLogger(__name__)
+CHANNEL = "krikbuzz:balls:v1"
+
+
+async def publish_pending(
+    sessions: async_sessionmaker, redis: Redis | None, *, match_id: str | None = None
+) -> None:
+    """One notification covers all committed sequences up to that point in a match."""
+    if redis is None:
+        return
+    try:
+        async with asyncio.timeout(1.5):
+            query = select(Ball.match_id, func.max(Ball.seq)).where(Ball.pending_publish)
+            if match_id is not None:
+                query = query.where(Ball.match_id == match_id)
+            async with sessions() as session:
+                pending = (await session.execute(query.group_by(Ball.match_id))).all()
+            for match_id, seq in pending:
+                await redis.publish(CHANNEL, json.dumps([match_id, seq]))
+                # A crash before acknowledgement can repeat a notice. Receivers deduplicate.
+                async with sessions.begin() as session:
+                    await session.execute(
+                        update(Ball)
+                        .where(Ball.match_id == match_id, Ball.seq <= seq, Ball.pending_publish)
+                        .values(pending_publish=False)
+                    )
+    except (RedisError, SQLAlchemyError, OSError) as exc:
+        logger.warning("Ball publication deferred: %s", type(exc).__name__)
+
+
+async def listen(redis: Redis, ready: asyncio.Event, notify: Callable[[str, int], None]) -> None:
+    delay = 0.25
+    while True:
+        try:
+            async with redis.pubsub() as subscriber:
+                await subscriber.subscribe(CHANNEL)
+                while True:
+                    message = await subscriber.get_message(timeout=1)
+                    if not message:
+                        continue
+                    if message["type"] == "subscribe":
+                        delay = 0.25
+                        ready.set()
+                    elif message["type"] == "message":
+                        try:
+                            match, seq = json.loads(message["data"])
+                        except (TypeError, ValueError):
+                            continue
+                        if isinstance(match, str) and type(seq) is int and seq > 0:
+                            notify(match, seq)
+        except (RedisError, OSError) as exc:
+            logger.warning("Redis subscription interrupted: %s", type(exc).__name__)
+        finally:
+            ready.clear()
+        await asyncio.sleep(random.uniform(delay / 2, delay))
+        delay = min(delay * 2, 10)

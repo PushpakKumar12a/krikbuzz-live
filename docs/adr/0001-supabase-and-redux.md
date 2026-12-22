@@ -38,7 +38,7 @@ FastAPI uses the configured Supabase project origin and publishable key. The bac
 | `POST /api/auth/signup` with `email`, `password`, `name` | HTTP 200 with `{token,user}` when the provider issues an immediate session |
 | `POST /api/auth/login` with `email`, `password` | HTTP 200 with `{token,user}` |
 | `GET /api/auth/me` with `Authorization: Bearer <token>` | HTTP 200 with `id`, `email`, `name` and `role` |
-| `POST /api/matches/{id}/simulate` | 401 for anonymous requests, 403 for fans and 501 for authorized admins until the simulator is implemented |
+| `POST /api/matches/{id}/simulate` | 401 for anonymous requests, 403 for fans, and one coordinated delivery attempt for authorized admins |
 
 Signup accepts a trimmed printable name of 1–80 characters and a password of at least 8 characters and at most 72 UTF-8 bytes. Input validation failures return 422. Invalid credentials and tokens return 401. An unconfirmed email returns 403. A duplicate signup identified by the provider returns 409. Provider or infrastructure outages return 503. Authentication responses use `Cache-Control: no-store`.
 

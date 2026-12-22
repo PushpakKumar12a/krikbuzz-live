@@ -1,3 +1,4 @@
+import re
 from functools import lru_cache
 from urllib.parse import urlsplit
 
@@ -15,7 +16,17 @@ class Settings(BaseSettings):
     supabase_publishable_key: SecretStr | None = None
     database_url: SecretStr | None = None
     database_ca_pem: SecretStr | None = None
+    simulator_secret: SecretStr | None = None
     redis_url: SecretStr | None = None
+
+    @field_validator("simulator_secret")
+    @classmethod
+    def validate_simulator_secret(cls, value: SecretStr | None) -> SecretStr | None:
+        if value is not None and not re.fullmatch(
+            r"[A-Za-z0-9._~-]{32,8192}", value.get_secret_value()
+        ):
+            raise ValueError("Use a random URL-safe simulator secret with 32 to 8192 characters")
+        return value
 
     @field_validator("supabase_url")
     @classmethod

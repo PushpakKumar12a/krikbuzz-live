@@ -5,6 +5,7 @@
     "api": {
       "root": "backend/",
       "entrypoint": "app.main:app",
+      "functions": { "**/*.py": { "maxDuration": 120 } },
       "devCommand": "uv run --locked uvicorn app.main:app --port $PORT"
     }
   },

@@ -1,9 +1,10 @@
 import { configureStore } from "@reduxjs/toolkit";
 import preferencesReducer from "./preferences.slice";
+import realtimeReducer from "./realtime.slice";
 
 export const makeStore = () =>
   configureStore({
-    reducer: { preferences: preferencesReducer },
+    reducer: { preferences: preferencesReducer, realtime: realtimeReducer },
   });
 
 export type AppStore = ReturnType<typeof makeStore>;

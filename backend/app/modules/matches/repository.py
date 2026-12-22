@@ -3,6 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import aliased
 
 from app.modules.matches.models import Match
+from app.modules.scoring.models import Ball
 from app.modules.teams.models import Team
 
 
@@ -23,3 +24,11 @@ async def list_matches(session: AsyncSession):
         .order_by(Match.id)
     )
     return (await session.execute(query)).mappings().all()
+
+
+async def balls_since(session: AsyncSession, match_id: str, since: int) -> list[dict] | None:
+    query = select(Ball).where(Ball.match_id == match_id, Ball.seq > since).order_by(Ball.seq)
+    events = [ball.event() for ball in await session.scalars(query)]
+    if not events and await session.scalar(select(Match.id).where(Match.id == match_id)) is None:
+        return None
+    return events

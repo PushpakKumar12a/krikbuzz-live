@@ -19,6 +19,11 @@ from app.modules.auth.exceptions import AuthError
 from app.modules.auth.router import router as auth_router
 from app.modules.matches.router import router as matches_router
 from app.modules.teams.router import router as teams_router
+from app.realtime.match_rooms import MatchHub
+from app.realtime.socketio_server import SocketGateway
+from app.realtime.websocket import ConnectionLimit
+from app.realtime.websocket import router as websocket_router
+from app.simulator.router import router as simulator_router
 
 
 def create_app() -> FastAPI:
@@ -32,9 +37,16 @@ def create_app() -> FastAPI:
         app.state.redis = redis
         auth_client = create_auth_client(settings)
         app.state.auth_client = auth_client
+        hub = MatchHub(app.state.sessions, redis)
+        gateway = SocketGateway(hub, settings.cors_origins)
+        app.state.hub = hub
+        app.state.socketio_app = gateway.app
+        app.state.connection_limit = ConnectionLimit()
         try:
             yield
         finally:
+            await gateway.close()
+            await hub.close()
             if auth_client is not None:
                 await auth_client.aclose()
             if engine is not None:
@@ -44,10 +56,13 @@ def create_app() -> FastAPI:
 
     app = FastAPI(title="Krikbuzz Live", version="0.1.0", lifespan=lifespan)
     app.state.frontend_origins = settings.cors_origins
+    app.state.simulator_secret = settings.simulator_secret
     app.include_router(matches_router)
     app.include_router(teams_router)
     app.include_router(auth_router)
     app.include_router(admin_router)
+    app.include_router(simulator_router)
+    app.include_router(websocket_router)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
