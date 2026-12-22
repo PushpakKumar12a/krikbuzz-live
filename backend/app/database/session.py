@@ -37,7 +37,13 @@ def create_engine(settings: Settings) -> AsyncEngine:
     url = database_url(settings)
     # asyncpg accepts a custom CA via an SSL context when using SQLAlchemy.
     tls = url.query["ssl"]
-    if "sslrootcert" in url.query:
+    if settings.database_ca_pem:
+        if tls != "verify-full":
+            raise ValueError("DATABASE_CA_PEM requires sslmode=verify-full")
+        # Vercel environment variables can carry the CA in place of a local file.
+        pem = settings.database_ca_pem.get_secret_value().replace("\\n", "\n")
+        tls = ssl.create_default_context(cadata=pem)
+    elif "sslrootcert" in url.query:
         tls = ssl.create_default_context(cafile=url.query["sslrootcert"])
     return create_async_engine(
         url.set(query={}),

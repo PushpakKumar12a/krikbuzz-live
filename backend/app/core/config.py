@@ -14,6 +14,7 @@ class Settings(BaseSettings):
     supabase_url: str | None = None
     supabase_publishable_key: SecretStr | None = None
     database_url: SecretStr | None = None
+    database_ca_pem: SecretStr | None = None
     redis_url: SecretStr | None = None
 
     @field_validator("supabase_url")

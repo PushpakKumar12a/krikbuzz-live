@@ -1,6 +1,6 @@
 import type { ZodType } from "zod";
 
-const base = (process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000").replace(/\/$/, "");
+const base = (process.env.NEXT_PUBLIC_API_URL || "").replace(/\/$/, "");
 
 export class ApiError extends Error {
   constructor(public status: number) {

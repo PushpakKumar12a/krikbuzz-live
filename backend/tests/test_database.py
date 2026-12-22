@@ -1,5 +1,6 @@
 import asyncio
 import os
+from unittest.mock import patch
 from uuid import uuid4
 
 import pytest
@@ -32,6 +33,31 @@ def test_custom_database_ca_requires_hostname_verification() -> None:
     )
     url = database_url(settings)
     assert url.query == {"ssl": "verify-full", "sslrootcert": "ca.crt"}
+
+
+def test_database_ca_from_environment() -> None:
+    settings = Settings(
+        _env_file=None,
+        database_url="postgresql://db.example/test?sslmode=verify-full",
+        database_ca_pem="line1\\nline2",
+    )
+    with (
+        patch("app.database.session.ssl.create_default_context") as context,
+        patch("app.database.session.create_async_engine") as engine,
+    ):
+        create_engine(settings)
+        context.assert_called_once_with(cadata="line1\nline2")
+        assert engine.call_args.kwargs["connect_args"]["ssl"] is context.return_value
+
+
+def test_database_ca_rejects_missing_hostname_verification() -> None:
+    settings = Settings(
+        _env_file=None,
+        database_url="postgresql://db.example/test",
+        database_ca_pem="certificate",
+    )
+    with pytest.raises(ValueError, match="verify-full"):
+        create_engine(settings)
 
 
 @pytest.mark.parametrize(
