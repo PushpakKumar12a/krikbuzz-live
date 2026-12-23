@@ -11,6 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from app.modules.chat import repository as chat_log
 from app.modules.leaderboard.repository import UnknownCycle, standings
 from app.modules.matches.models import Match
 from app.modules.scoring.models import Ball
@@ -55,9 +56,12 @@ class Room:
 
 
 class MatchHub:
-    def __init__(self, sessions: async_sessionmaker | None, redis: Redis | None):
+    def __init__(
+        self, sessions: async_sessionmaker | None, redis: Redis | None, *, chat: bool = False
+    ):
         self.sessions = sessions
         self.redis = redis
+        self.chat = chat
         self.rooms: dict[str, Room] = {}
         self.listener: asyncio.Task | None = None
         self.ready = asyncio.Event()
@@ -68,6 +72,12 @@ class MatchHub:
             room.wake.set()
 
     async def _page(self, match_id: str, after: int, through: int | None = None) -> list[dict]:
+        if self.chat:
+            async with self.sessions() as session:
+                page = await chat_log.messages(
+                    session, match_id, PAGE_SIZE, after=after, through=through
+                )
+                return [message.model_dump(mode="json") for message in page]
         query = select(Ball).where(Ball.match_id == match_id, Ball.seq > after)
         if through is not None:
             query = query.where(Ball.seq <= through)
@@ -154,20 +164,27 @@ class MatchHub:
     ) -> AsyncIterator[AsyncIterator[dict]]:
         if self.sessions is None:
             raise FeedUnavailable
+        if self.chat and leaderboard:
+            raise InvalidSubscription
         room = self.rooms.setdefault(match_id, Room())
         queue = asyncio.Queue(maxsize=QUEUE_SIZE)
         room.queues.add(queue)
         try:
             if self.redis is not None and self.listener is None:
                 self.ready = asyncio.Event()
-                self.listener = asyncio.create_task(listen(self.redis, self.ready, self.notify))
+                self.listener = asyncio.create_task(
+                    listen(self.redis, self.ready, self.notify, chat=self.chat)
+                )
             if self.listener and not self.ready.is_set():
                 try:
                     await asyncio.wait_for(self.ready.wait(), 0.8)
                 except TimeoutError:
                     pass  # The shared database reader still works without Redis.
             async with self.sessions() as session:
-                high = await session.scalar(select(Match.last_seq).where(Match.id == match_id))
+                if self.chat:
+                    high = await chat_log.cursor(session, match_id)
+                else:
+                    high = await session.scalar(select(Match.last_seq).where(Match.id == match_id))
             if high is None or since > high:
                 raise InvalidSubscription
             if room.reader is None or room.reader.done():

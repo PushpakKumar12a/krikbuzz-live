@@ -18,6 +18,9 @@ For the optional Socket.IO transport use path `/api/socket.io/`, WebSocket trans
 
 ## Optional leaderboard updates
 
+Fan chat uses [a separate connection and cursor](chat.md) with `feed=chat`.
+Keep the leaderboard option on the ball connection.
+
 Append `&leaderboard=1` to the native connection URL, or set
 `leaderboard: true` in Socket.IO auth and acknowledge the `leaderboard` event
 like a ball. Default subscriptions retain their ball-only contract.

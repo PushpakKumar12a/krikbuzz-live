@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 from redis.exceptions import RedisError
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from app.ai.providers.groq import create_groq
 from app.core.config import get_settings
 from app.database.session import create_engine
 from app.infrastructure.redis.client import create_redis_client
@@ -17,6 +18,7 @@ from app.infrastructure.supabase import create_auth_client
 from app.modules.admin.router import router as admin_router
 from app.modules.auth.exceptions import AuthError
 from app.modules.auth.router import router as auth_router
+from app.modules.chat.router import router as chat_router
 from app.modules.leaderboard.router import router as leaderboard_router
 from app.modules.matches.router import router as matches_router
 from app.modules.predictions.router import router as predictions_router
@@ -39,8 +41,12 @@ def create_app() -> FastAPI:
         app.state.redis = redis
         auth_client = create_auth_client(settings)
         app.state.auth_client = auth_client
+        moderator = create_groq(settings)
+        app.state.moderator = moderator
         hub = MatchHub(app.state.sessions, redis)
-        gateway = SocketGateway(hub, settings.cors_origins)
+        chat_hub = MatchHub(app.state.sessions, redis, chat=True)
+        app.state.chat_hub = chat_hub
+        gateway = SocketGateway(hub, chat_hub, settings.cors_origins)
         app.state.hub = hub
         app.state.socketio_app = gateway.app
         app.state.connection_limit = ConnectionLimit()
@@ -49,6 +55,9 @@ def create_app() -> FastAPI:
         finally:
             await gateway.close()
             await hub.close()
+            await chat_hub.close()
+            if moderator is not None:
+                await moderator.client.aclose()
             if auth_client is not None:
                 await auth_client.aclose()
             if engine is not None:
@@ -62,6 +71,7 @@ def create_app() -> FastAPI:
     app.include_router(matches_router)
     app.include_router(predictions_router)
     app.include_router(leaderboard_router)
+    app.include_router(chat_router)
     app.include_router(teams_router)
     app.include_router(auth_router)
     app.include_router(admin_router)
@@ -72,6 +82,7 @@ def create_app() -> FastAPI:
         allow_origins=settings.cors_origins,
         allow_methods=["GET", "POST"],
         allow_headers=["Authorization", "Content-Type"],
+        expose_headers=["Retry-After"],
     )
 
     @app.exception_handler(AuthError)
@@ -85,6 +96,12 @@ def create_app() -> FastAPI:
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request: Request, exc: RequestValidationError):
+        if request.url.path.endswith("/chat"):
+            return JSONResponse(
+                {"detail": "Invalid chat input"},
+                status_code=422,
+                headers={"Cache-Control": "no-store"},
+            )
         if request.url.path.startswith("/api/auth/"):
             # FastAPI's default errors can include the submitted password or entire body.
             return JSONResponse(

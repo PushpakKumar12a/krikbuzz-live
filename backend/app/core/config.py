@@ -18,6 +18,8 @@ class Settings(BaseSettings):
     database_ca_pem: SecretStr | None = None
     simulator_secret: SecretStr | None = None
     redis_url: SecretStr | None = None
+    groq_api_key: SecretStr | None = None
+    groq_moderation_model: str = "openai/gpt-oss-20b"
 
     @field_validator("simulator_secret")
     @classmethod

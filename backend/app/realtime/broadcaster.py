@@ -16,6 +16,7 @@ from app.modules.scoring.models import Ball
 
 logger = logging.getLogger(__name__)
 CHANNEL = "krikbuzz:balls:v1"
+CHAT_CHANNEL = "krikbuzz:chat:v1"
 
 
 async def publish_pending(
@@ -44,12 +45,23 @@ async def publish_pending(
         logger.warning("Ball publication deferred: %s", type(exc).__name__)
 
 
-async def listen(redis: Redis, ready: asyncio.Event, notify: Callable[[str, int], None]) -> None:
+async def publish_chat(redis: Redis, match_id: str, seq: int) -> None:
+    # The shared database reader also picks up commits after a lost notice or process exit.
+    try:
+        async with asyncio.timeout(1):
+            await redis.publish(CHAT_CHANNEL, json.dumps([match_id, seq]))
+    except (RedisError, OSError):
+        logger.warning("Chat notification missed match=%s seq=%d", match_id, seq)
+
+
+async def listen(
+    redis: Redis, ready: asyncio.Event, notify: Callable[[str, int], None], *, chat: bool = False
+) -> None:
     delay = 0.25
     while True:
         try:
             async with redis.pubsub() as subscriber:
-                await subscriber.subscribe(CHANNEL)
+                await subscriber.subscribe(CHAT_CHANNEL if chat else CHANNEL)
                 while True:
                     message = await subscriber.get_message(timeout=1)
                     if not message:

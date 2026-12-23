@@ -8,8 +8,9 @@ from app.realtime.websocket import subscription
 
 
 class SocketGateway:
-    def __init__(self, hub: MatchHub, origins: list[str]):
+    def __init__(self, hub: MatchHub, chat_hub: MatchHub, origins: list[str]):
         self.hub = hub
+        self.chat_hub = chat_hub
         self.tasks: dict[str, asyncio.Task] = {}
         self.server = socketio.AsyncServer(
             async_mode="asgi",
@@ -30,14 +31,17 @@ class SocketGateway:
             match_id, since = subscription(auth.get("matchId"), auth.get("since", 0))
         except InvalidSubscription:
             return False
+        hub = self.chat_hub if auth.get("feed") == "chat" else self.hub
         self.tasks[sid] = asyncio.create_task(
-            self._send(sid, match_id, since, auth.get("leaderboard") is True)
+            self._send(sid, hub, match_id, since, auth.get("leaderboard") is True)
         )
         return True
 
-    async def _send(self, sid: str, match_id: str, since: int, leaderboard: bool) -> None:
+    async def _send(
+        self, sid: str, hub: MatchHub, match_id: str, since: int, leaderboard: bool
+    ) -> None:
         try:
-            async with self.hub.subscribe(match_id, since, leaderboard=leaderboard) as events:
+            async with hub.subscribe(match_id, since, leaderboard=leaderboard) as events:
                 async for event in events:
                     # One unacknowledged message per Socket.IO client bounds its transport queue.
                     await self.server.call(event["type"], event, to=sid, timeout=10)

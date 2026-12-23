@@ -1,6 +1,7 @@
 """Run on a migrated, seeded loopback krikbuzz_test database."""
 
 import asyncio
+import json
 import os
 from contextlib import asynccontextmanager
 from uuid import uuid4
@@ -11,6 +12,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import delete, func, select, text, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import async_sessionmaker
+from websockets.asyncio.client import connect
 
 from app.core.config import Settings
 from app.database.session import create_engine, database_url
@@ -25,6 +27,8 @@ from app.modules.scoring.domain import Delivery, Extras
 from app.modules.scoring.models import Ball
 from app.modules.users.models import User
 from app.simulator import coordinator, engine
+
+from .server import serve
 
 
 @pytest.fixture
@@ -410,37 +414,40 @@ def test_live_leaderboard_after_commit_and_reconnect(local, monkeypatch):
             await submit(sessions, key, fans[0])
             for _ in range(5):
                 await tick(sessions, key)
-            path = f"/ws?matchId={key}&since=5"
-            with TestClient(create_app()) as client:
-                with (
-                    client.websocket_connect(path + "&leaderboard=1") as first,
-                    client.websocket_connect(path + "&leaderboard=1") as second,
-                    client.websocket_connect(path) as plain,
+            async with serve() as (base, _), asyncio.timeout(10):
+                path = f"{base}/ws?matchId={key}&since=5"
+                async with (
+                    httpx.AsyncClient(
+                        base_url=base.replace("ws://", "http://"), trust_env=False
+                    ) as client,
+                    connect(path + "&leaderboard=1", proxy=None) as first,
+                    connect(path + "&leaderboard=1", proxy=None) as second,
+                    connect(path, proxy=None) as plain,
                 ):
                     for stream in (first, second):
-                        initial = stream.receive_json()
+                        initial = json.loads(await stream.recv())
                         assert initial["type"] == "leaderboard" and initial["entries"] == []
                     await tick(sessions, key)
                     for stream in (plain, first, second):
-                        assert stream.receive_json()["seq"] == 6
-                    expected = client.get(f"/api/matches/{key}/leaderboard").json()
+                        assert json.loads(await stream.recv())["seq"] == 6
+                    expected = (await client.get(f"/api/matches/{key}/leaderboard")).json()
                     assert expected["entries"][0]["points"] == 10
                     for stream in (first, second):
-                        assert stream.receive_json() == {
+                        assert json.loads(await stream.recv()) == {
                             "type": "leaderboard",
                             "version": 1,
                             **expected,
                         }
                     await tick(sessions, key)
-                    assert plain.receive_json()["seq"] == 7
-                    assert first.receive_json()["seq"] == 7
-                    assert first.receive_json()["through_seq"] == 7
+                    assert json.loads(await plain.recv())["seq"] == 7
+                    assert json.loads(await first.recv())["seq"] == 7
+                    assert json.loads(await first.recv())["through_seq"] == 7
                     await tick(sessions, key)
-                    assert first.receive_json()["seq"] == 8
-                    reset = first.receive_json()
+                    assert json.loads(await first.recv())["seq"] == 8
+                    reset = json.loads(await first.recv())
                     assert reset["cycle"] == 2 and reset["entries"] == []
-                with client.websocket_connect(path + "&leaderboard=1") as resumed:
-                    assert [resumed.receive_json()["seq"] for _ in range(3)] == [6, 7, 8]
-                    assert resumed.receive_json() == reset
+                async with connect(path + "&leaderboard=1", proxy=None) as resumed:
+                    assert [json.loads(await resumed.recv())["seq"] for _ in range(3)] == [6, 7, 8]
+                    assert json.loads(await resumed.recv()) == reset
 
     asyncio.run(check())

@@ -76,7 +76,8 @@ async def websocket(ws: WebSocket):
     try:
         query = ws.query_params
         match_id, since = subscription(query.get("matchId"), query.get("since", "0"))
-        async with ws.app.state.hub.subscribe(
+        hub = ws.app.state.chat_hub if query.get("feed") == "chat" else ws.app.state.hub
+        async with hub.subscribe(
             match_id, since, leaderboard=query.get("leaderboard") == "1"
         ) as events:
             await ws.accept()

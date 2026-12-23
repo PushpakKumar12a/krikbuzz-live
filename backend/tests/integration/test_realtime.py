@@ -3,29 +3,36 @@
 import asyncio
 import json
 import os
-import socket
 from contextlib import AsyncExitStack, asynccontextmanager
 from datetime import UTC, datetime
 from statistics import quantiles
+from unittest.mock import AsyncMock
 from uuid import uuid4
 
+import httpx
 import pytest
-import uvicorn
 from fastapi.testclient import TestClient
 from redis.exceptions import ConnectionError as RedisUnavailable
 from sqlalchemy import delete
+from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import async_sessionmaker
 from starlette.websockets import WebSocketDisconnect
 from websockets.asyncio.client import connect
 
+from app.ai.providers.groq import Groq
 from app.core.config import Settings
 from app.database.session import create_engine, database_url
 from app.infrastructure.redis.client import create_redis_client
 from app.main import create_app
+from app.modules.chat import repository as chat_repository
+from app.modules.chat.models import ChatMessage, ChatRoom
 from app.modules.matches.models import Match
 from app.modules.scoring.models import Ball
+from app.modules.users.models import User
 from app.realtime import broadcaster, match_rooms
 from app.simulator.coordinator import tick
+
+from .server import serve
 
 
 @pytest.fixture
@@ -52,30 +59,11 @@ async def fixture_match(settings):
         yield key, sessions
     finally:
         async with sessions.begin() as session:
+            await session.execute(delete(ChatMessage).where(ChatMessage.match_id == key))
+            await session.execute(delete(ChatRoom).where(ChatRoom.match_id == key))
             await session.execute(delete(Ball).where(Ball.match_id == key))
             await session.execute(delete(Match).where(Match.id == key))
         await engine.dispose()
-
-
-@asynccontextmanager
-async def serve():
-    app = create_app()
-    with socket.socket() as listener:
-        listener.bind(("127.0.0.1", 0))
-        port = listener.getsockname()[1]
-        server = uvicorn.Server(uvicorn.Config(app, log_config=None, access_log=False))
-        task = asyncio.create_task(server.serve(sockets=[listener]))
-        try:
-            async with asyncio.timeout(10):
-                while not server.started:
-                    if task.done():
-                        await task
-                        pytest.fail("Server exited before startup")
-                    await asyncio.sleep(0.01)
-            yield f"ws://127.0.0.1:{port}", app.state.hub
-        finally:
-            server.should_exit = True
-            await asyncio.wait_for(task, 5)
 
 
 def test_two_servers_fifty_clients(local, monkeypatch):
@@ -263,3 +251,173 @@ async def check_transports(settings):
             assert name == snapshot["type"] == "leaderboard"
             assert snapshot["entries"] == [] and snapshot["through_seq"] == 5
             await sio.send("43" + ack[2:] + "[]")
+
+
+@asynccontextmanager
+async def chat_fan(settings, monkeypatch):
+    fan = uuid4()
+
+    def identity(request):
+        assert request.headers["Authorization"] == "Bearer test-fan"
+        return httpx.Response(
+            200,
+            json={
+                "id": str(fan),
+                "email": "private@example.test",
+                "user_metadata": {"name": "Tester"},
+            },
+        )
+
+    def verdict(request):
+        message = json.loads(json.loads(request.content)["messages"][1]["content"])["text"]
+        if message == "unavailable":
+            return httpx.Response(429)
+        content = json.dumps({"allow": message != "blocked"})
+        return httpx.Response(
+            200, json={"choices": [{"finish_reason": "stop", "message": {"content": content}}]}
+        )
+
+    def mock_client(handler):
+        return httpx.AsyncClient(
+            base_url="https://example.test/", transport=httpx.MockTransport(handler)
+        )
+
+    monkeypatch.setattr("app.main.create_auth_client", lambda _: mock_client(identity))
+    monkeypatch.setattr(
+        "app.main.create_groq", lambda _: Groq(mock_client(verdict), "openai/gpt-oss-20b")
+    )
+    engine = create_engine(settings)
+    try:
+        yield {"Authorization": "Bearer test-fan"}
+    finally:
+        async with engine.begin() as conn:
+            await conn.execute(delete(User).where(User.id == fan))
+        await engine.dispose()
+
+
+def test_chat_contract_and_replay(local, monkeypatch):
+    redis = AsyncMock()
+    redis.eval.return_value = 0
+    redis.publish.side_effect = RedisUnavailable()
+
+    # Replace the limiter and publisher only. Exercise room recovery without a subscriber.
+    async def check():
+        async with (
+            chat_fan(local, monkeypatch) as auth,
+            fixture_match(local) as (key, _),
+            fixture_match(local) as (other, _),
+        ):
+            path = f"/api/matches/{key}/chat"
+            with TestClient(create_app()) as client:
+                client.app.state.redis = redis
+                assert client.post(path, json={"text": "nice"}).status_code == 401
+                client.headers.update(auth)
+                assert (
+                    client.post("/api/matches/missing/chat", json={"text": "hello"}).status_code
+                    == 404
+                )
+                for bad in [
+                    {"text": " "},
+                    {"text": "secret", "name": "spoof"},
+                    {"text": "a" * 401},
+                ]:
+                    response = client.post(path, json=bad)
+                    assert response.status_code == 422 and "secret" not in response.text
+                assert client.get(path + "?limit=101").status_code == 422
+                assert client.post(path, json={"text": "blocked"}).status_code == 422
+                assert client.post(path, json={"text": "unavailable"}).status_code == 503
+                redis.eval.return_value = 4
+                limited = client.post(path, json={"text": "hello"})
+                assert limited.status_code == 429 and limited.headers["retry-after"] == "4"
+                redis.eval.return_value = 0
+                original = chat_repository.append
+
+                async def fail_before_commit(*args):
+                    await original(*args)
+                    raise SQLAlchemyError("forced rollback")
+
+                with monkeypatch.context() as fault:
+                    fault.setattr(chat_repository, "append", fail_before_commit)
+                    assert client.post(path, json={"text": "rollback"}).status_code == 503
+                assert not client.get(path).json()["messages"]
+                redis.publish.assert_not_awaited()
+
+                events = []
+                for i in range(3):
+                    response = client.post(path, json={"text": f"  Shot {i}!  "})
+                    assert response.status_code == 200
+                    event = response.json()
+                    assert event["type"] == "chat" and event["seq"] == i + 1
+                    assert event["name"] == "Tester" and event["text"] == f"Shot {i}!"
+                    assert "email" not in event and "user_id" not in event
+                    events.append(event)
+                assert redis.publish.await_count == 3
+                assert client.get(f"/api/matches/{other}/chat").json()["messages"] == []
+                assert client.get(path + "?limit=2").json() == {
+                    "messages": events[1:],
+                    "next_before": 2,
+                }
+                assert client.get(path + "?before=2").json() == {
+                    "messages": events[:1],
+                    "next_before": None,
+                }
+                assert client.get(f"/api/matches/{key}/balls?since=0").json() == {"balls": []}
+            # A fresh process must be able to replay even if the original publisher failed.
+            async with (
+                serve() as (base, _),
+                connect(f"{base}/ws?matchId={key}&feed=chat&since=1", proxy=None) as ws,
+                asyncio.timeout(5),
+            ):
+                assert [json.loads(await ws.recv()) for _ in range(2)] == events[1:]
+
+    asyncio.run(check())
+
+
+def test_chat_cross_instance_limit_and_broadcast(local, monkeypatch):
+    uri = os.getenv("TEST_REDIS_URL")
+    if not uri:
+        pytest.skip("Requires TEST_REDIS_URL")
+    settings = Settings(_env_file=None, database_url=local.database_url, redis_url=uri)
+    monkeypatch.setattr("app.main.get_settings", lambda: settings)
+    monkeypatch.setattr(broadcaster, "CHAT_CHANNEL", "krikbuzz:check:" + uuid4().hex)
+    monkeypatch.setattr(match_rooms, "RECOVERY_SECONDS", 60)
+
+    async def check():
+        async with (
+            chat_fan(settings, monkeypatch) as auth,
+            fixture_match(settings) as (key, _),
+            serve() as (first, _),
+            serve() as (second, _),
+            httpx.AsyncClient(headers=auth, timeout=8, trust_env=False) as client,
+            connect(f"{first}/ws?matchId={key}&feed=chat&since=0", proxy=None) as native,
+            connect(f"{second}/api/socket.io/?EIO=4&transport=websocket", proxy=None) as sio,
+        ):
+            async with asyncio.timeout(15):
+                await sio.recv()
+                await sio.send("40" + json.dumps({"matchId": key, "feed": "chat", "since": 0}))
+                assert (await sio.recv()).startswith("40")
+                paths = [
+                    url.replace("ws://", "http://") + f"/api/matches/{key}/chat"
+                    for url in (first, second)
+                ]
+
+                async def check_both(message):
+                    assert json.loads(await native.recv()) == message
+                    ack, packet = (await sio.recv()).split("[", 1)
+                    assert json.loads("[" + packet) == ["chat", message]
+                    await sio.send("43" + ack[2:] + "[]")
+
+                # A single write on server two must wake server one without a local write.
+                first_post = await client.post(paths[1], json={"text": "Opening ball"})
+                assert first_post.status_code == 200
+                await check_both(first_post.json())
+                replies = await asyncio.gather(
+                    *(client.post(paths[i % 2], json={"text": f"Shot {i}"}) for i in range(9))
+                )
+                assert sorted(r.status_code for r in replies) == [200] * 4 + [429] * 5
+                saved = (await client.get(paths[0])).json()["messages"]
+                assert [m["seq"] for m in saved] == [1, 2, 3, 4, 5]
+                for message in saved[1:]:
+                    await check_both(message)
+
+    asyncio.run(check())

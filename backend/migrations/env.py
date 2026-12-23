@@ -8,6 +8,7 @@ from sqlalchemy.schema import CreateSchema
 from app.core.config import get_settings
 from app.database.base import SCHEMA, Base
 from app.database.session import create_engine
+from app.modules.chat.models import ChatMessage, ChatRoom  # noqa: F401
 from app.modules.matches.models import Match  # noqa: F401
 from app.modules.players.models import Player  # noqa: F401
 from app.modules.predictions.models import Prediction  # noqa: F401
