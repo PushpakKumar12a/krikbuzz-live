@@ -16,6 +16,29 @@ Sequence numbers increase by one within the match across innings and cycles. A c
 
 For the optional Socket.IO transport use path `/api/socket.io/`, WebSocket transport only, with `auth: {matchId: "demo", since: 42}`. Handle the `ball` event and invoke its acknowledgement callback after applying each event. The gateway allows one outstanding event per client and disconnects after ten seconds without acknowledgement. Engine.IO heartbeats use a 20-second interval and a ten-second timeout.
 
+## Optional leaderboard updates
+
+Append `&leaderboard=1` to the native connection URL, or set
+`leaderboard: true` in Socket.IO auth and acknowledge the `leaderboard` event
+like a ball. Default subscriptions retain their ball-only contract.
+
+```json
+{"type":"leaderboard","version":1,"match_id":"demo","cycle":4,"through_seq":821,"entries":[{"rank":1,"name":"Priya","points":13,"correct":1,"scored":2,"accuracy":50.0}]}
+```
+
+The initial snapshot follows replay. The room refreshes after committed over
+and innings boundaries and when a new cycle starts. One asynchronous task per
+watched room reads the [top 50](predictions.md) from PostgreSQL. The existing
+delivery outbox and Redis notices wake each instance. No private picks travel
+on the public connection. A failed aggregate retries independently of balls.
+
+Each snapshot replaces the previous ranking. Intermediate snapshots may be
+combined during catch-up. Ignore older or duplicate `through_seq` values and
+display only the current match and cycle. This watermark bounds the included
+settlements and never advances the ball cursor. Reconnect using the last applied
+ball. The client can also retrieve the public leaderboard over HTTP if a live
+snapshot is missing.
+
 ## What happens to a ball
 
 1. Revision 0003 adds a pending publication flag to the ball itself and a partial index. Previously stored balls remain replayable. Every new ball enters the outbox in the same transaction as the scorecard.
@@ -59,5 +82,6 @@ Two independent FastAPI/Uvicorn servers ran on separate loopback ports in one Py
 | Initial | 250/250 | 138.6 ms | 195.7 ms | 196.2 ms | 196.3 ms |
 | Full suite | 250/250 | 172.5 ms | 525.8 ms | 526.2 ms | 526.3 ms |
 | Phase 2.5 | 250/250 | 76.4 ms | 162.1 ms | 162.5 ms | 162.6 ms |
+| Phase 3.2, ball-only clients | 250/250 | 70.6 ms | 114.5 ms | 114.7 ms | 114.7 ms |
 
 These short local measurements do not establish deployed latency, long-term throughput or cold-start performance. Repeat the 50-client check against the hosted URL and reconnect across the function duration boundary before evaluation.

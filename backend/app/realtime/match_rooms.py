@@ -11,6 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from app.modules.leaderboard.repository import UnknownCycle, standings
 from app.modules.matches.models import Match
 from app.modules.scoring.models import Ball
 from app.realtime.broadcaster import listen
@@ -32,15 +33,20 @@ class FeedUnavailable(Exception):
 @dataclass
 class Room:
     queues: set[asyncio.Queue] = field(default_factory=set)
+    viewers: set[asyncio.Queue] = field(default_factory=set)
+    refresh: asyncio.Event = field(default_factory=asyncio.Event)
+    rankings: asyncio.Task | None = None
+    snapshot: dict | None = None
     wake: asyncio.Event = field(default_factory=asyncio.Event)
     cursor: int | None = None
     reader: asyncio.Task | None = None
 
-    def broadcast(self, event: dict | None) -> None:
-        for queue in tuple(self.queues):
+    def broadcast(self, event: dict | None, *, leaderboard: bool = False) -> None:
+        for queue in tuple(self.viewers if leaderboard else self.queues):
             if queue.full():
                 # Disconnect this consumer. It can resume from its own last applied sequence.
                 self.queues.remove(queue)
+                self.viewers.discard(queue)
                 while not queue.empty():
                     queue.get_nowait()
                 queue.put_nowait(None)
@@ -84,11 +90,36 @@ class MatchHub:
                         raise FeedUnavailable
                     room.cursor = event["seq"]
                     room.broadcast(event)
+                    if room.viewers and (
+                        event.get("over_complete")
+                        or event.get("innings_complete")
+                        or not room.snapshot
+                        or event["cycle"] != room.snapshot["cycle"]
+                    ):
+                        room.refresh.set()
                 if len(batch) == PAGE_SIZE:
                     room.wake.set()
         except (SQLAlchemyError, OSError, FeedUnavailable):
             logger.warning("Match reader interrupted match=%s", match_id)
             room.broadcast(None)
+
+    async def _rankings(self, match_id: str, room: Room) -> None:
+        # One aggregate per active room, independent of the delivery reader and scoring.
+        while True:
+            await room.refresh.wait()
+            room.refresh.clear()
+            if not room.viewers:
+                continue
+            try:
+                async with asyncio.timeout(3), self.sessions() as session:
+                    board = await standings(session, match_id)
+            except (SQLAlchemyError, OSError, ValueError, UnknownCycle):
+                logger.warning("Leaderboard refresh deferred match=%s", match_id)
+                await asyncio.sleep(1)
+                room.refresh.set()
+                continue
+            room.snapshot = {"type": "leaderboard", "version": 1, **board.model_dump()}
+            room.broadcast(room.snapshot, leaderboard=True)
 
     async def _events(self, match_id: str, since: int, through: int, queue: asyncio.Queue):
         while since < through:
@@ -100,10 +131,16 @@ class MatchHub:
                     raise FeedUnavailable
                 since = event["seq"]
                 yield event
+        board_seq = -1
         while True:
             event = await queue.get()
             if event is None:
                 raise FeedUnavailable
+            if event["type"] == "leaderboard":
+                if event["through_seq"] > board_seq:
+                    board_seq = event["through_seq"]
+                    yield event
+                continue
             if event["seq"] <= since:
                 continue
             if event["seq"] != since + 1:
@@ -112,7 +149,9 @@ class MatchHub:
             yield event
 
     @asynccontextmanager
-    async def subscribe(self, match_id: str, since: int) -> AsyncIterator[AsyncIterator[dict]]:
+    async def subscribe(
+        self, match_id: str, since: int, *, leaderboard: bool = False
+    ) -> AsyncIterator[AsyncIterator[dict]]:
         if self.sessions is None:
             raise FeedUnavailable
         room = self.rooms.setdefault(match_id, Room())
@@ -136,11 +175,24 @@ class MatchHub:
                 room.reader = asyncio.create_task(self._read(match_id, room))
             # Another join or live read may have advanced the room during the snapshot.
             through = max(room.cursor, high)
+            if leaderboard and queue in room.queues:
+                room.viewers.add(queue)
+                if room.rankings is None or room.rankings.done():
+                    room.rankings = asyncio.create_task(self._rankings(match_id, room))
+                if room.snapshot and room.cursor == through and not queue.full():
+                    queue.put_nowait(room.snapshot)
+                else:
+                    room.refresh.set()
             logger.info("Subscribed match=%s active=%d", match_id, len(room.queues))
             yield self._events(match_id, since, through, queue)
         finally:
             room.queues.discard(queue)
+            room.viewers.discard(queue)
             tasks = []
+            if not room.viewers and room.rankings:
+                tasks.append(room.rankings)
+                room.rankings = None
+                room.snapshot = None
             if not room.queues and self.rooms.get(match_id) is room:
                 self.rooms.pop(match_id)
                 if room.reader:
@@ -154,6 +206,7 @@ class MatchHub:
 
     async def close(self) -> None:
         tasks = [room.reader for room in self.rooms.values() if room.reader]
+        tasks.extend(room.rankings for room in self.rooms.values() if room.rankings)
         if self.listener:
             tasks.append(self.listener)
         for room in self.rooms.values():

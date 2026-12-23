@@ -2,6 +2,7 @@ import asyncio
 import logging
 import re
 from collections import Counter
+from contextlib import suppress
 from time import monotonic
 
 from fastapi import APIRouter, WebSocket, WebSocketDisconnect
@@ -75,7 +76,9 @@ async def websocket(ws: WebSocket):
     try:
         query = ws.query_params
         match_id, since = subscription(query.get("matchId"), query.get("since", "0"))
-        async with ws.app.state.hub.subscribe(match_id, since) as events:
+        async with ws.app.state.hub.subscribe(
+            match_id, since, leaderboard=query.get("leaderboard") == "1"
+        ) as events:
             await ws.accept()
             tasks = [asyncio.create_task(receive(ws)), asyncio.create_task(stream(ws, events))]
             try:
@@ -92,7 +95,9 @@ async def websocket(ws: WebSocket):
         pass
     except (FeedUnavailable, SQLAlchemyError, OSError):
         logger.warning("WebSocket feed unavailable")
-        await ws.close(code=1013)
+        # A browser can leave while the database snapshot or handshake is in flight.
+        with suppress(WebSocketDisconnect, OSError):
+            await ws.close(code=1013)
 
 
 @router.websocket("/api/socket.io/")

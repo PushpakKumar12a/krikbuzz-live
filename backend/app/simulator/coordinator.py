@@ -6,6 +6,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.matches.models import Match
 from app.modules.players.models import Player
+from app.modules.predictions.domain import Window
+from app.modules.predictions.repository import settle_predictions
 from app.modules.scoring.domain import Team
 from app.modules.scoring.models import Ball
 from app.simulator.engine import Checkpoint, advance, initial_state
@@ -82,4 +84,16 @@ async def tick(session: AsyncSession, match_id: str) -> Tick:
         match.last_seq = state.seq
         match.last_ball_at = now
         match.status = "live"
+        over = state.score.last_over
+        if over.complete or state.score.complete:
+            # Insert the referenced delivery before writing the settlement foreign key.
+            await session.flush()
+            await settle_predictions(
+                session,
+                match_id,
+                Window(state.cycle, state.innings, over.number),
+                state.seq,
+                completed_runs=over.runs if over.complete else None,
+                innings_complete=state.score.complete,
+            )
     return Tick(True, state.seq, INTERVAL_SECONDS)

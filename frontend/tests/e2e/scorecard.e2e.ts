@@ -25,7 +25,7 @@ test("dashboard and scorecard update from the same delivery stream", async ({ pa
     snapshots++;
     return route.fulfill({ json: { teams, balls: [first, second] } });
   });
-  await page.routeWebSocket(/\/ws\?matchId=demo&since=\d+$/, socket => {
+  await page.routeWebSocket(/\/ws\?matchId=demo&since=\d+(&leaderboard=1)?$/, socket => {
     stream = socket;
     socket.onMessage(msg => { if (msg === "ping") socket.send(JSON.stringify({ type: "pong" })); });
     if (socket.url().endsWith("since=1")) socket.send(JSON.stringify(second));
@@ -50,4 +50,62 @@ test("dashboard and scorecard update from the same delivery stream", async ({ pa
   await expect(feed.getByRole("listitem").first()).toContainText("Wide");
   expect(snapshots).toBe(1);
   expect(await page.evaluate(() => document.body.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test("live ranks, private picks and logout share the match centre", async ({ page }) => {
+  let stream: WebSocketRoute | undefined;
+  const user = { id: "private-id", name: "Anika", role: "fan", email: "fan@example.com" };
+  await page.route("**/api/auth/login", route => route.fulfill({ json: { user, token: "test-token" } }));
+  await page.route("**/api/auth/me", route => route.fulfill({ json: user }));
+  await page.route("**/api/matches", route => route.fulfill({ json: [match] }));
+  await page.route("**/api/teams", route => route.fulfill({ json: [] }));
+  await page.route("**/api/matches/demo/scorecard?cycle=1", route =>
+    route.fulfill({ json: { teams, balls: [first, second] } }));
+  await page.route("**/api/matches/demo/leaderboard?cycle=1", route =>
+    route.fulfill({ json: { match_id: "demo", cycle: 1, through_seq: 2, entries: [] } }));
+  let requests = 0;
+  await page.route("**/api/matches/demo/predictions/me?cycle=1", route => {
+    expect(route.request().headers().authorization).toBe("Bearer test-token");
+    requests++;
+    return route.fulfill({ json: {
+      cycle: 1, points: 13, correct: 1, scored: 2, accuracy: 50,
+      predictions: [
+        { innings: 2, over: 1, bucket: "11+", status: "void", actual_runs: null, points: null },
+        { innings: 1, over: 2, bucket: "0-5", status: "scored", actual_runs: 9, points: 3 },
+        { innings: 1, over: 1, bucket: "6-10", status: "scored", actual_runs: 10, points: 10 },
+      ],
+    } });
+  });
+  await page.routeWebSocket(/\/ws\?matchId=demo&since=\d+(&leaderboard=1)?$/, socket => {
+    if (socket.url().includes("leaderboard=1")) stream = socket;
+    if (socket.url().includes("since=1")) socket.send(JSON.stringify(second));
+  });
+  await page.goto("/login");
+  await page.getByLabel("Email address").fill(user.email);
+  await page.getByLabel("Password", { exact: true }).fill("test-password");
+  await page.getByRole("button", { name: "Log in" }).click();
+  await page.getByRole("link", { name: "View match" }).click();
+  const panel = page.getByRole("region", { name: "Prediction results" });
+  await panel.getByRole("button", { name: "Leaderboard" }).click();
+  await expect(panel).toContainText("Rankings appear");
+  await expect.poll(() => !!stream).toBeTruthy();
+  const snapshot = { type: "leaderboard", version: 1, match_id: "demo", cycle: 1, through_seq: 2,
+    entries: [{ rank: 1, name: "Rahul", points: 10, correct: 1, scored: 1, accuracy: 100 }] };
+  stream!.send(JSON.stringify(snapshot));
+  const table = panel.getByRole("table", { name: "Prediction leaderboard" });
+  await expect(table).toContainText("Rahul");
+  stream!.send(JSON.stringify({ ...snapshot, through_seq: 1, entries: [] }));
+  stream!.send(JSON.stringify({ ...second, seq: 3, score: { ...second.score, runs: 16 } }));
+  await expect(page.getByRole("region", { name: "Match updates" })).toContainText("16/0");
+  await expect(table).toContainText("100%");
+  expect(requests).toBe(0);
+  await panel.getByRole("button", { name: "My picks" }).click();
+  await expect(panel).toContainText("50%");
+  await expect(panel.getByRole("table")).toContainText("Void");
+  expect(requests).toBe(1);
+  expect(await page.evaluate(() => document.body.scrollWidth <= innerWidth)).toBe(true);
+  await page.getByRole("button", { name: user.name }).click();
+  await page.getByRole("menuitem", { name: "Log out" }).click();
+  await expect(panel.getByRole("link", { name: "Log in" })).toBeVisible();
+  await expect(panel.getByRole("table")).toHaveCount(0);
 });

@@ -33,7 +33,7 @@ After commit the runner publishes pending [WebSocket notifications](websocket-pr
 
 The target interval is two seconds, leaving a second of margin for scheduling and database latency. Each call reads the committed checkpoint. The seed combines the permanent match ID and next sequence so a retried transaction generates the same outcome. The opening batting order is loaded from the seeded players. The last five players rotate as bowlers. The generator varies the probability of dots, runs, boundaries and wickets by innings phase and required rate. These are demo weights, not calibrated forecasts.
 
-The next tick after a completed first innings starts the chase. The next tick after a result starts a fresh cycle with the previous chasing team batting first. Sequence numbers continue across both transitions. Future prediction windows should use `(match_id, cycle, innings, over)` and close at the first stored event for that over, including a wide or no-ball.
+The next tick after a completed first innings starts the chase. The next tick after a result starts a fresh cycle with the previous chasing team batting first. Sequence numbers continue across both transitions. The [prediction engine](predictions.md) locks each over on its first delivery, including a wide or no-ball. The simulator settles predictions in the same transaction as the score.
 
 ## Local verification
 

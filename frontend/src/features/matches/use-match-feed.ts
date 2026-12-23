@@ -16,7 +16,7 @@ export const feedLabels = {
   offline: "Offline",
 };
 
-export function useMatchFeed(match: Match) {
+export function useMatchFeed(match: Match, leaderboard = false) {
   const store = useAppStore();
   const [initialSeq] = useState(match.last_seq);
   const watcher = useRef<ReturnType<typeof watchFeed> | null>(null);
@@ -24,13 +24,13 @@ export function useMatchFeed(match: Match) {
   const cycle = feed?.latest?.cycle;
 
   useEffect(() => {
-    const connection = watchFeed(store, match.id, initialSeq);
+    const connection = watchFeed(store, match.id, initialSeq, leaderboard);
     watcher.current = connection;
     return () => {
       connection.stop();
       watcher.current = null;
     };
-  }, [store, match.id, initialSeq]);
+  }, [store, match.id, initialSeq, leaderboard]);
 
   useEffect(() => {
     watcher.current?.observe(match.last_seq);

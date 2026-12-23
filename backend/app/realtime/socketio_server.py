@@ -30,15 +30,17 @@ class SocketGateway:
             match_id, since = subscription(auth.get("matchId"), auth.get("since", 0))
         except InvalidSubscription:
             return False
-        self.tasks[sid] = asyncio.create_task(self._send(sid, match_id, since))
+        self.tasks[sid] = asyncio.create_task(
+            self._send(sid, match_id, since, auth.get("leaderboard") is True)
+        )
         return True
 
-    async def _send(self, sid: str, match_id: str, since: int) -> None:
+    async def _send(self, sid: str, match_id: str, since: int, leaderboard: bool) -> None:
         try:
-            async with self.hub.subscribe(match_id, since) as events:
+            async with self.hub.subscribe(match_id, since, leaderboard=leaderboard) as events:
                 async for event in events:
                     # One unacknowledged message per Socket.IO client bounds its transport queue.
-                    await self.server.call("ball", event, to=sid, timeout=10)
+                    await self.server.call(event["type"], event, to=sid, timeout=10)
         except (
             FeedUnavailable,
             InvalidSubscription,

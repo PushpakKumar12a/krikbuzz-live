@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { applyBall, watchMatch } from "@/stores/realtime.slice";
+import { applyBall, loadStandings, watchMatch } from "@/stores/realtime.slice";
 import { makeStore } from "@/stores/store";
 import { frame, OrderedFeed, type Ball } from "./balls";
 import { retryDelay, socketUrl } from "./websocket-client";
@@ -16,6 +16,23 @@ function ball(seq: number): Ball {
 }
 
 describe("match replay", () => {
+  test("standings cannot change the delivery cursor or overwrite a newer snapshot", () => {
+    const store = makeStore();
+    store.dispatch(watchMatch("demo"));
+    store.dispatch(applyBall({ ...ball(5), over_complete: true }));
+    const board = { match_id: "demo", cycle: 1, through_seq: 5, entries: [] };
+    store.dispatch(loadStandings(board));
+    store.dispatch(loadStandings({ ...board, through_seq: 3 }));
+    store.dispatch(loadStandings({ ...board, match_id: "other", through_seq: 8 }));
+    expect(store.getState().realtime.standings).toEqual(board);
+    expect(store.getState().realtime.latest?.seq).toBe(5);
+    expect(store.getState().realtime.settled).toBe(5);
+    store.dispatch(applyBall({ ...ball(6), cycle: 2 }));
+    store.dispatch(loadStandings(board));
+    expect(store.getState().realtime.standings).toBeNull();
+    expect(store.getState().realtime.settled).toBe(0);
+  });
+
   test("a late history response and live duplicates are applied exactly once", () => {
     const applied: number[] = [];
     const feed = new OrderedFeed("demo", 5, event => applied.push(event.seq));

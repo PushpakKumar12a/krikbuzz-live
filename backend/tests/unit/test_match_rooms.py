@@ -74,3 +74,31 @@ def test_listener_recovers_after_failure_and_ignores_malformed_payloads():
         assert not ready.is_set()
 
     asyncio.run(check())
+
+
+def test_browser_leaving_during_upgrade_releases_subscription():
+    from unittest.mock import AsyncMock, Mock
+
+    from starlette.websockets import WebSocketDisconnect
+
+    from app.realtime.websocket import websocket
+
+    released = False
+
+    @asynccontextmanager
+    async def subscribe(*args, **kwargs):
+        nonlocal released
+        try:
+            yield None
+        finally:
+            released = True
+
+    ws = Mock()
+    ws.headers.getlist.return_value = []
+    ws.query_params = {"matchId": "demo", "leaderboard": "1"}
+    ws.app.state.hub.subscribe = subscribe
+    ws.accept = AsyncMock(side_effect=OSError)
+    ws.close = AsyncMock(side_effect=WebSocketDisconnect(1006))
+    asyncio.run(websocket(ws))
+    assert released
+    ws.close.assert_awaited_once_with(code=1013)

@@ -250,3 +250,16 @@ async def check_transports(settings):
         async with connect(f"{base}/ws?matchId={key}&since=3", proxy=None) as resumed:
             async with asyncio.timeout(3):
                 assert [json.loads(await resumed.recv())["seq"] for _ in range(2)] == [4, 5]
+
+        async with (
+            asyncio.timeout(5),
+            connect(base + "/api/socket.io/?EIO=4&transport=websocket", proxy=None) as sio,
+        ):
+            await sio.recv()
+            await sio.send("40" + json.dumps({"matchId": key, "since": 5, "leaderboard": True}))
+            assert (await sio.recv()).startswith("40")
+            ack, payload = (await sio.recv()).split("[", 1)
+            name, snapshot = json.loads("[" + payload)
+            assert name == snapshot["type"] == "leaderboard"
+            assert snapshot["entries"] == [] and snapshot["through_seq"] == 5
+            await sio.send("43" + ack[2:] + "[]")

@@ -6,6 +6,7 @@ import { readProfile, type Session } from "./auth";
 
 interface Account {
   user: Session["user"] | null;
+  token?: string;
   signIn: (session: Session) => void;
   signOut: () => void;
 }
@@ -46,6 +47,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
   return (
     <AccountContext.Provider value={{
       user: session?.user ?? null,
+      token: session?.token,
       signIn: setSession,
       signOut: () => setSession(null),
     }}>

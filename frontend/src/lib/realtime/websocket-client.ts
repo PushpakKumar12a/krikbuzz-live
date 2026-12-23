@@ -1,12 +1,14 @@
-import { applyBall, setFeedStatus, watchMatch, type FeedStatus } from "@/stores/realtime.slice";
+import { standings } from "@/features/leaderboard/data";
+import { applyBall, loadStandings, setFeedStatus, watchMatch, type FeedStatus } from "@/stores/realtime.slice";
 import type { AppStore } from "@/stores/store";
 import { frame, historySince, OrderedFeed } from "./balls";
 
-export function socketUrl(origin: string, matchId: string, since: number) {
+export function socketUrl(origin: string, matchId: string, since: number, leaderboard = false) {
   const url = new URL("/ws", origin);
   url.protocol = url.protocol === "https:" ? "wss:" : "ws:";
   url.searchParams.set("matchId", matchId);
   url.searchParams.set("since", String(since));
+  if (leaderboard) url.searchParams.set("leaderboard", "1");
   return url.href;
 }
 
@@ -15,7 +17,7 @@ export function retryDelay(failures: number) {
   return Math.round(cap * (0.5 + Math.random() / 2));
 }
 
-export function watchFeed(store: AppStore, id: string, lastSeq: number) {
+export function watchFeed(store: AppStore, id: string, lastSeq: number, leaderboard = false) {
   store.dispatch(watchMatch(id));
   // Each delivery contains the full score. On first visit request the latest snapshot.
   // All later connections use the last delivery actually committed to Redux.
@@ -61,7 +63,7 @@ export function watchFeed(store: AppStore, id: string, lastSeq: number) {
     const feed = new OrderedFeed(id, cursor(), ball => store.dispatch(applyBall(ball)));
     let socket: WebSocket;
     try {
-      socket = new WebSocket(socketUrl(apiOrigin, id, feed.since));
+      socket = new WebSocket(socketUrl(apiOrigin, id, feed.since, leaderboard));
     } catch {
       reconnect();
       return;
@@ -124,7 +126,14 @@ export function watchFeed(store: AppStore, id: string, lastSeq: number) {
     socket.onmessage = message => {
       if (!current()) return;
       try {
-        const event = frame.parse(JSON.parse(message.data));
+        const raw = JSON.parse(message.data);
+        if (raw?.type === "leaderboard") {
+          // Optional snapshots never advance or interrupt the ordered ball feed.
+          const board = standings.safeParse(raw);
+          if (leaderboard && raw.version === 1 && board.success) store.dispatch(loadStandings(board.data));
+          return;
+        }
+        const event = frame.parse(raw);
         window.clearTimeout(deadline);
         deadline = window.setTimeout(fail, 25_000);
         if (event.type === "pong") {

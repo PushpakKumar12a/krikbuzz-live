@@ -3,6 +3,7 @@
 import { Radio, RefreshCw, WifiOff } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { PredictionResults } from "@/features/leaderboard/prediction-results";
 import { BallMark, Deliveries } from "@/features/scorecard/deliveries";
 import { matchSummary, type Scorecard } from "@/features/scorecard/scorecard";
 import { PlayerTables } from "@/features/scorecard/tables";
@@ -109,7 +110,7 @@ function InningsView({ card }: { card: Scorecard }) {
 }
 
 export function MatchFeed({ match }: { match: Match }) {
-  const { ball, card, status, error, retry } = useMatchFeed(match);
+  const { ball, card, status, error, retry } = useMatchFeed(match, true);
   return <>
     <section aria-label="Match updates" className="relative isolate mt-5 overflow-hidden rounded-[20px] bg-linear-to-br from-[#00362f] via-[#045a50] to-[#003b41] p-4 text-white sm:p-7">
       <div aria-hidden className="pointer-events-none absolute -top-40 -right-28 -z-10 size-[500px] rounded-full border-[50px] border-white/4 ring-1 ring-white/5 outline-80 outline-white/2" />
@@ -121,6 +122,7 @@ export function MatchFeed({ match }: { match: Match }) {
       </div>
       {ball ? <Board match={match} ball={ball} card={card} /> : <p className="py-8">Waiting for the score</p>}
     </section>
+    {ball && <PredictionResults id={match.id} cycle={ball.cycle} />}
     {card && ball ? <InningsView key={ball.cycle} card={card} /> :
       <div className="mt-5"><MatchNotice>{error ? <>
         Scorecard unavailable.
