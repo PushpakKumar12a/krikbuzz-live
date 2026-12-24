@@ -5,6 +5,7 @@ from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.modules.commentary.repository import enqueue_ball
+from app.modules.commentary.summary_repository import enqueue_summary
 from app.modules.matches.models import Match
 from app.modules.players.models import Player
 from app.modules.predictions.domain import Window
@@ -98,4 +99,6 @@ async def tick(session: AsyncSession, match_id: str) -> Tick:
                 completed_runs=over.runs if over.complete else None,
                 innings_complete=state.score.complete,
             )
+        if state.score.complete:
+            await enqueue_summary(session, match_id, state.cycle, state.innings, state.seq)
     return Tick(True, state.seq, INTERVAL_SECONDS)

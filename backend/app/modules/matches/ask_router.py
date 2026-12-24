@@ -47,7 +47,9 @@ class AskResponse(BaseModel):
     answer: str
 
 
-async def load_snapshot(session: AsyncSession, match_id: str) -> MatchSnapshot | None:
+async def load_snapshot(
+    session: AsyncSession, match_id: str, *, cycle: int | None = None
+) -> MatchSnapshot | None:
     match = await session.get(Match, match_id)
     if match is None:
         return None
@@ -85,11 +87,12 @@ async def load_snapshot(session: AsyncSession, match_id: str) -> MatchSnapshot |
             records=[],
         )
 
-    cycle = await session.scalar(
-        select(Ball.cycle).where(Ball.match_id == match_id, Ball.seq == match.last_seq)
-    )
     if cycle is None:
-        raise ValueError("Missing latest delivery")
+        cycle = await session.scalar(
+            select(Ball.cycle).where(Ball.match_id == match_id, Ball.seq == match.last_seq)
+        )
+        if cycle is None:
+            raise ValueError("Missing latest delivery")
     balls = await session.scalars(
         select(Ball).where(Ball.match_id == match_id, Ball.cycle == cycle).order_by(Ball.seq)
     )

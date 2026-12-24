@@ -4,6 +4,7 @@ import { Radio, RefreshCw, WifiOff } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { FanChat } from "@/features/chat/fan-chat";
+import { InningsSummaries } from "@/features/commentary/innings-summaries";
 import { FanBar } from "@/features/fan-polls/fan-bar";
 import { PredictionCard } from "@/features/predictions/prediction-card";
 import { BallMark, Deliveries } from "@/features/scorecard/deliveries";
@@ -127,6 +128,7 @@ export function MatchFeed({ match }: { match: Match }) {
     {ball && <FanBar key={match.id + ":" + ball.cycle}
       id={match.id} cycle={ball.cycle} innings={ball.innings} over={ball.over}
       home={match.home_team} away={match.away_team} closed={!!ball.result} />}
+    {ball && <InningsSummaries id={match.id} cycle={ball.cycle} inningsComplete={ball.innings_complete} />}
     <div className="mt-4 grid gap-4 md:grid-cols-[minmax(0,1.65fr)_minmax(315px,1fr)] lg:gap-6">
       {ball ? <PredictionCard id={match.id} cycle={ball.cycle} innings={ball.innings} over={ball.over}
         connected={status === "connected"} endedEarly={ball.innings_complete && ball.over < match.overs_limit} /> :

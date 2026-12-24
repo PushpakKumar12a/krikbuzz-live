@@ -61,7 +61,21 @@ summaries).
 - Unsupported questions, unknown/ambiguous players, unplayed overs and prompt
   injection attempts return grounded refusals or clarifications.
 
+## Innings summaries (Phase 4.4)
+
+- `krikbuzz.innings_summaries` (Alembic revision `0008`) stores at most one row
+  per `(match_id, cycle, innings)` with a PostgreSQL check constraint requiring
+  `jsonb_array_length(highlights) = 3`.
+- `app.simulator.coordinator.tick` enqueues a `pending` summary job inside the
+  innings-completion transaction (`ON CONFLICT DO NOTHING`).
+- Run `uv run --locked python -m app.workers.summary_worker` from `backend/` to
+  process jobs outside DB transactions with `FOR UPDATE SKIP LOCKED`, bounded
+  retries, crash recovery and numeric-grounding validation. Provider failures
+  store exactly three deterministic fallback highlights (`source: "fallback"`).
+- `GET /api/matches/{match_id}/summaries?cycle=<n>` returns persisted summaries
+  for reconnect and live display in the Match Centre.
+
 ## Pending phases
 
-Three-highlight innings summaries (Phase 4.4), analytics (Phase 4.5) and the AI
-frontend + initial deployment (Phase 4.6) remain next.
+Match analytics (Phase 4.5) and the remaining AI frontend (Ask the Match UI,
+commentary feed) + initial deployment (Phase 4.6) remain next.
