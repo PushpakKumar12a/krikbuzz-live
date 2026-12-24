@@ -6,7 +6,7 @@ Use one Vercel project rooted at the repository root. [Vercel Services](https://
 
 1. Use the repository root as the Vercel Root Directory. Leave the build, output and install settings on automatic so each service uses its own framework and lockfile.
 2. Add the variables below in Vercel Project Settings. Set separate values for preview and production when they use different data. Leave `NEXT_PUBLIC_API_URL` unset so browsers use the deployed origin.
-3. Keep migrations and seeding separate from builds and request handling. Review the connection target and run `uv run --locked alembic upgrade head` from `backend/`. Apply revision 0005 for [fan chat](chat.md). Replace older simulator processes before accepting [predictions](predictions.md) because older versions can complete an over without settling its picks. Run `uv run --locked python -m seeds.seed` for a fresh database.
+3. Keep migrations and seeding separate from builds and request handling. Review the connection target and run `uv run --locked alembic upgrade head` from `backend/`. Revision 0005 adds [fan chat](chat.md) and 0006 adds [reactions and polls](fan-votes.md). Replace older simulator processes before accepting [predictions](predictions.md) because older versions can complete an over without settling its picks. Run `uv run --locked python -m seeds.seed` for a fresh database.
 4. Register the exact deployed `https://<domain>/reset-password` URL in Supabase Auth's redirect allowlist. Include the same origin in `CORS_ORIGINS`.
 
 | Server variable | Value |

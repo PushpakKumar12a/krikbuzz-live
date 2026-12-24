@@ -54,8 +54,21 @@ async def publish_chat(redis: Redis, match_id: str, seq: int) -> None:
         logger.warning("Chat notification missed match=%s seq=%d", match_id, seq)
 
 
+async def publish_votes(redis: Redis, match_id: str) -> None:
+    try:
+        async with asyncio.timeout(1):
+            await redis.publish(CHANNEL, json.dumps([match_id, "fans"]))
+    except (RedisError, OSError):
+        logger.warning("Vote notification missed match=%s", match_id)
+
+
 async def listen(
-    redis: Redis, ready: asyncio.Event, notify: Callable[[str, int], None], *, chat: bool = False
+    redis: Redis,
+    ready: asyncio.Event,
+    notify: Callable[[str, int], None],
+    *,
+    chat: bool = False,
+    notify_votes: Callable[[str], None] | None = None,
 ) -> None:
     delay = 0.25
     while True:
@@ -76,6 +89,8 @@ async def listen(
                             continue
                         if isinstance(match, str) and type(seq) is int and seq > 0:
                             notify(match, seq)
+                        elif isinstance(match, str) and seq == "fans" and not chat and notify_votes:
+                            notify_votes(match)
         except (RedisError, OSError) as exc:
             logger.warning("Redis subscription interrupted: %s", type(exc).__name__)
         finally:

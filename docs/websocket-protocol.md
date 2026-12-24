@@ -16,6 +16,13 @@ Sequence numbers increase by one within the match across innings and cycles. A c
 
 For the optional Socket.IO transport use path `/api/socket.io/`, WebSocket transport only, with `auth: {matchId: "demo", since: 42}`. Handle the `ball` event and invoke its acknowledgement callback after applying each event. The gateway allows one outstanding event per client and disconnects after ten seconds without acknowledgement. Engine.IO heartbeats use a 20-second interval and a ten-second timeout.
 
+## Optional reactions and polls
+
+Use `&fans=1` on the ball connection or `fans: true` in Socket.IO auth.
+Each [fan vote snapshot](fan-votes.md) replaces the totals for one match
+cycle, innings and over. Acknowledge the Socket.IO `fans` event. These
+snapshots never advance the delivery cursor. Leave this option off chat.
+
 ## Optional leaderboard updates
 
 Fan chat uses [a separate connection and cursor](chat.md) with `feed=chat`.

@@ -295,6 +295,108 @@ async def chat_fan(settings, monkeypatch):
         await engine.dispose()
 
 
+def test_fan_votes_are_private_unique_and_scoped_to_the_current_over(local, monkeypatch):
+    from app.simulator import coordinator
+
+    monkeypatch.setattr(coordinator, "INTERVAL_SECONDS", 0)
+
+    async def check():
+        async with (
+            chat_fan(local, monkeypatch) as auth,
+            fixture_match(local) as (key, sessions),
+            serve() as (base, _),
+            httpx.AsyncClient(base_url=base.replace("ws://", "http://"), trust_env=False) as client,
+        ):
+            path = f"/api/matches/{key}/fan-votes"
+            reaction = {"cycle": 1, "innings": 1, "over": 1, "choice": "fire"}
+            poll = {"cycle": 1, "choice": "home"}
+            assert (await client.post(path, json=poll)).status_code == 401
+            assert (await client.get(path + "/me?cycle=1")).status_code == 401
+            client.headers.update(auth)
+            assert (await client.post(path, json=poll)).status_code == 409
+            async with sessions() as session:
+                await tick(session, key)
+            for bad in [
+                dict(poll, user_id="fake"),
+                dict(poll, choice="fire"),
+                dict(reaction, choice="free text"),
+                dict(reaction, over=True),
+            ]:
+                assert (await client.post(path, json=bad)).status_code == 422
+            for stale in [dict(poll, cycle=2), dict(reaction, over=2), dict(reaction, innings=2)]:
+                assert (await client.post(path, json=stale)).status_code == 409
+            url = f"{base}/ws?matchId={key}&since=1"
+            async with (
+                connect(url + "&fans=1", proxy=None) as ws,
+                connect(url, proxy=None) as plain,
+                asyncio.timeout(12),
+            ):
+                first = json.loads(await ws.recv())
+                assert first["type"] == "fans" and sum(first["counts"].values()) == 0
+                responses = await asyncio.gather(
+                    *(client.post(path, json=reaction) for _ in range(3))
+                )
+                assert sorted(r.status_code for r in responses) == [200, 409, 409]
+                event = json.loads(await ws.recv())
+                assert event["counts"]["fire"] == 1 and "user_id" not in event
+                assert (await client.post(path, json=poll)).status_code == 200
+                assert (await client.post(path, json=dict(poll, choice="away"))).status_code == 409
+                assert json.loads(await ws.recv())["counts"]["home"] == 1
+                personal = await client.get(path + "/me?cycle=1")
+                assert sorted(personal.json(), key=lambda v: v["choice"]) == [reaction, poll]
+                for _ in range(20):
+                    async with sessions() as session:
+                        result = await tick(session, key)
+                        ball = await session.get(Ball, (key, result.last_seq))
+                        if ball.over_number == 2:
+                            break
+                assert ball.over_number == 2
+                assert json.loads(await plain.recv())["seq"] == 2
+                assert (await client.post(path, json=reaction)).status_code == 409
+            async with (
+                connect(f"{base}/ws?matchId={key}&since={ball.seq}&fans=1", proxy=None) as replay,
+                asyncio.timeout(5),
+            ):
+                latest = json.loads(await replay.recv())
+                assert latest["over"] == 2 and latest["counts"]["fire"] == 0
+                assert latest["counts"]["home"] == 1
+                assert (await client.post(path, json=dict(reaction, over=2))).status_code == 200
+
+    asyncio.run(check())
+
+
+def test_fan_votes_wake_another_instance(local, monkeypatch):
+    uri = os.getenv("TEST_REDIS_URL")
+    if not uri:
+        pytest.skip("Requires TEST_REDIS_URL")
+    settings = Settings(_env_file=None, database_url=local.database_url, redis_url=uri)
+    monkeypatch.setattr("app.main.get_settings", lambda: settings)
+    monkeypatch.setattr(broadcaster, "CHANNEL", "krikbuzz:check:" + uuid4().hex)
+    monkeypatch.setattr(match_rooms, "VOTE_RECOVERY_SECONDS", 60)
+
+    async def check():
+        async with (
+            chat_fan(settings, monkeypatch) as auth,
+            fixture_match(settings) as (key, sessions),
+            serve() as (first, _),
+            serve() as (second, _),
+            httpx.AsyncClient(headers=auth, timeout=8, trust_env=False) as client,
+        ):
+            async with sessions() as session:
+                await tick(session, key)
+            async with (
+                connect(f"{first}/ws?matchId={key}&since=1&fans=1", proxy=None) as viewer,
+                asyncio.timeout(10),
+            ):
+                assert json.loads(await viewer.recv())["counts"]["away"] == 0
+                url = second.replace("ws://", "http://") + f"/api/matches/{key}/fan-votes"
+                response = await client.post(url, json={"cycle": 1, "choice": "away"})
+                assert response.status_code == 200
+                assert json.loads(await viewer.recv())["counts"]["away"] == 1
+
+    asyncio.run(check())
+
+
 def test_chat_contract_and_replay(local, monkeypatch):
     redis = AsyncMock()
     redis.eval.return_value = 0

@@ -16,6 +16,14 @@ const first = {
 const second = { ...first, seq: 2, runs: 6, bat_runs: 6, over_runs: 10, next_striker_id: 1, next_non_striker_id: 2,
   score: { ...first.score, runs: 10, overs: "0.2", legal_balls: 2, current_rate: 30 } };
 
+test.beforeEach(async ({ page }) => {
+  await page.route("**/api/matches/demo/chat?limit=30", route =>
+    route.fulfill({ json: { messages: [], next_before: null } }));
+  await page.routeWebSocket(/feed=chat$/, socket => socket.onMessage(() => {}));
+  await page.route("**/api/matches/demo/prediction-window", route =>
+    route.fulfill({ json: { cycle: 1, innings: 1, over: 2 } }));
+});
+
 test("dashboard and scorecard update from the same delivery stream", async ({ page, isMobile }) => {
   let stream: WebSocketRoute | undefined;
   let snapshots = 0;
@@ -25,7 +33,7 @@ test("dashboard and scorecard update from the same delivery stream", async ({ pa
     snapshots++;
     return route.fulfill({ json: { teams, balls: [first, second] } });
   });
-  await page.routeWebSocket(/\/ws\?matchId=demo&since=\d+(&leaderboard=1)?$/, socket => {
+  await page.routeWebSocket(/\/ws\?matchId=demo&since=\d+(&leaderboard=1&fans=1)?$/, socket => {
     stream = socket;
     socket.onMessage(msg => { if (msg === "ping") socket.send(JSON.stringify({ type: "pong" })); });
     if (socket.url().endsWith("since=1")) socket.send(JSON.stringify(second));
@@ -76,7 +84,8 @@ test("live ranks, private picks and logout share the match centre", async ({ pag
       ],
     } });
   });
-  await page.routeWebSocket(/\/ws\?matchId=demo&since=\d+(&leaderboard=1)?$/, socket => {
+  await page.route("**/api/matches/demo/fan-votes/me?cycle=1", route => route.fulfill({ json: [] }));
+  await page.routeWebSocket(/\/ws\?matchId=demo&since=\d+(&leaderboard=1&fans=1)?$/, socket => {
     if (socket.url().includes("leaderboard=1")) stream = socket;
     if (socket.url().includes("since=1")) socket.send(JSON.stringify(second));
   });
@@ -98,11 +107,18 @@ test("live ranks, private picks and logout share the match centre", async ({ pag
   stream!.send(JSON.stringify({ ...second, seq: 3, score: { ...second.score, runs: 16 } }));
   await expect(page.getByRole("region", { name: "Match updates" })).toContainText("16/0");
   await expect(table).toContainText("100%");
-  expect(requests).toBe(0);
+  // The entry card and history share a private query to restore a prior pick.
+  await expect(page.getByRole("region", { name: "Over prediction" })).toContainText("Pick saved");
+  const initialRequests = requests;
+  expect(initialRequests).toBeGreaterThan(0);
+  if (process.env.EXPECT_PRODUCTION_BUILD) expect(initialRequests).toBe(1);
   await panel.getByRole("button", { name: "My picks" }).click();
   await expect(panel).toContainText("50%");
+  await expect(panel).toContainText("Exact pick streak · 0");
+  await expect(panel).toContainText("Best this match · 1");
+  await expect(panel.getByRole("list", { name: "Achievements" })).toContainText("Earned On target");
   await expect(panel.getByRole("table")).toContainText("Void");
-  expect(requests).toBe(1);
+  expect(requests).toBe(initialRequests);
   expect(await page.evaluate(() => document.body.scrollWidth <= innerWidth)).toBe(true);
   await page.getByRole("button", { name: user.name }).click();
   await page.getByRole("menuitem", { name: "Log out" }).click();

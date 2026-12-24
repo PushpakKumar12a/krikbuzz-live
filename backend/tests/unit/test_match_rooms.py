@@ -102,3 +102,65 @@ def test_browser_leaving_during_upgrade_releases_subscription():
     asyncio.run(websocket(ws))
     assert released
     ws.close.assert_awaited_once_with(code=1013)
+
+
+def test_listener_routes_vote_notices_only_on_match_hub():
+    async def check():
+        for is_chat in (False, True):
+
+            class Broker:
+                messages = iter(
+                    [
+                        {"type": "subscribe"},
+                        {"type": "message", "data": '["demo","fans"]'},
+                        {"type": "message", "data": '["demo",3]'},
+                    ]
+                )
+
+                @asynccontextmanager
+                async def pubsub(self):
+                    yield self
+
+                async def subscribe(self, channel):
+                    pass
+
+                async def get_message(self, timeout):
+                    if message := next(self.messages, None):
+                        return message
+                    await asyncio.Event().wait()
+
+            ready = asyncio.Event()
+            balls = asyncio.Queue()
+            votes = []
+            task = asyncio.create_task(
+                listen(
+                    Broker(),
+                    ready,
+                    lambda *args, q=balls: q.put_nowait(args),
+                    chat=is_chat,
+                    notify_votes=votes.append,
+                )
+            )
+            try:
+                assert await asyncio.wait_for(balls.get(), 2) == ("demo", 3)
+                assert votes == ([] if is_chat else ["demo"])
+            finally:
+                task.cancel()
+                await asyncio.gather(task, return_exceptions=True)
+
+    asyncio.run(check())
+
+
+def test_publish_votes_and_chat_tolerate_timeouts():
+    from unittest.mock import AsyncMock
+
+    from app.realtime.broadcaster import publish_chat, publish_votes
+
+    async def check():
+        redis = AsyncMock()
+        redis.publish.side_effect = TimeoutError
+        await publish_votes(redis, "demo")
+        await publish_chat(redis, "demo", 1)
+        assert redis.publish.await_count == 2
+
+    asyncio.run(check())

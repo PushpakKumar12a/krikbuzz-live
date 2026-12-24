@@ -30,8 +30,9 @@ function rememberEmail(email?: string) {
   } catch { /* Private browsing can block storage. Login still works. */ }
 }
 
-export function AuthForm({ mode }: { mode: AuthMode }) {
+export function AuthForm({ mode, matchId }: { mode: AuthMode; matchId?: string }) {
   const signup = mode === "signup";
+  const destination = matchId ? "/matches/" + matchId : "/";
   const { user, signIn } = useAccount();
   const router = useRouter();
   const request = useRef<AbortController | null>(null);
@@ -61,7 +62,7 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
       if (controller.signal.aborted) return;
       if (!signup && remember) rememberEmail(fields.email);
       signIn(session);
-      router.replace("/");
+      router.replace(destination);
     } catch (error) {
       if (!controller.signal.aborted) setError("root", { message: authError(error) });
     }
@@ -70,7 +71,7 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
   if (user) return (
     <>
       <h1 className={heading}>Signed in as {user.name}</h1>
-      <Button className={submitButton} asChild><Link href="/">Go to match centre</Link></Button>
+      <Button className={submitButton} asChild><Link href={destination}>Go to match centre</Link></Button>
     </>
   );
 
@@ -133,7 +134,8 @@ export function AuthForm({ mode }: { mode: AuthMode }) {
       </Button>
       <p className="mt-[1.25em] text-[.93em] leading-[1.4] tracking-[-.015em] text-[#384153] min-[801px]:mt-[1.6em] min-[801px]:text-base short-desktop:mt-[1.2em]">
         {signup ? "Already have an account?" : "New to Krikbuzz Live?"}{" "}
-        <Link className="font-bold text-primary underline underline-offset-[.2em] max-[356px]:block" href={signup ? "/login" : "/signup"}>
+        <Link className="font-bold text-primary underline underline-offset-[.2em] max-[356px]:block"
+          href={(signup ? "/login" : "/signup") + (matchId ? "?match=" + matchId : "")}>
           {signup ? "Log in" : "Create an account"}
         </Link>
       </p>

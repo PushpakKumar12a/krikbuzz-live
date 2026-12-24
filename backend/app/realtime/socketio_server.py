@@ -33,15 +33,17 @@ class SocketGateway:
             return False
         hub = self.chat_hub if auth.get("feed") == "chat" else self.hub
         self.tasks[sid] = asyncio.create_task(
-            self._send(sid, hub, match_id, since, auth.get("leaderboard") is True)
+            self._send(
+                sid, hub, match_id, since, auth.get("leaderboard") is True, auth.get("fans") is True
+            )
         )
         return True
 
     async def _send(
-        self, sid: str, hub: MatchHub, match_id: str, since: int, leaderboard: bool
+        self, sid: str, hub: MatchHub, match_id: str, since: int, leaderboard: bool, fans: bool
     ) -> None:
         try:
-            async with hub.subscribe(match_id, since, leaderboard=leaderboard) as events:
+            async with hub.subscribe(match_id, since, leaderboard=leaderboard, fans=fans) as events:
                 async for event in events:
                     # One unacknowledged message per Socket.IO client bounds its transport queue.
                     await self.server.call(event["type"], event, to=sid, timeout=10)

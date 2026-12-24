@@ -17,11 +17,16 @@ function ball(seq: number) {
 }
 
 async function open(page: Page) {
+  await page.route("**/api/matches/demo/chat?limit=30", route =>
+    route.fulfill({ json: { messages: [], next_before: null } }));
+  await page.routeWebSocket(/feed=chat$/, socket => socket.onMessage(() => {}));
+  await page.route("**/api/matches/demo/prediction-window", route =>
+    route.fulfill({ json: { cycle: 1, innings: 1, over: 9 } }));
   await page.route("**/api/matches", route => route.fulfill({ json: [fixture] }));
   await page.route("**/api/teams", route => route.fulfill({ json: [] }));
   await page.route("**/api/matches/demo/scorecard?*", route => route.fulfill({ status: 503 }));
   const sockets: WebSocketRoute[] = [];
-  await page.routeWebSocket(/\/ws\?matchId=demo&since=\d+&leaderboard=1$/, socket => {
+  await page.routeWebSocket(/\/ws\?matchId=demo&since=\d+&leaderboard=1&fans=1$/, socket => {
     sockets.push(socket);
     socket.onMessage(message => {
       if (message === "ping") socket.send(JSON.stringify({ type: "pong" }));

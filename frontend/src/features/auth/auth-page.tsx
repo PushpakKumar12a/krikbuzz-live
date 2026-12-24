@@ -45,7 +45,11 @@ function Stadium() {
   );
 }
 
-export function AuthPage({ mode }: { mode: AuthMode | "forgot-password" | "reset-password" }) {
+export function AuthPage({ mode, match }: {
+  mode: AuthMode | "forgot-password" | "reset-password";
+  match?: string | string[];
+}) {
+  const matchId = typeof match === "string" && /^[a-zA-Z0-9_-]{1,64}$/.test(match) ? match : undefined;
   return (
     <Card data-testid="auth-panel" className={cn(
       "grid w-full min-w-0 max-w-[460px] grid-cols-1 gap-0 rounded-[20px] bg-white py-0 text-base text-[#0a2027] [box-shadow:0_16px_48px_#0e263514,0_3px_8px_#0e263508]!",
@@ -60,7 +64,7 @@ export function AuthPage({ mode }: { mode: AuthMode | "forgot-password" | "reset
         <section className="flex min-h-full flex-col justify-center text-center">
           <Wordmark />
           {mode === "login" || mode === "signup"
-            ? <AuthForm mode={mode} />
+            ? <AuthForm mode={mode} matchId={matchId} />
             : <RecoveryForm reset={mode === "reset-password"} />}
         </section>
       </div>

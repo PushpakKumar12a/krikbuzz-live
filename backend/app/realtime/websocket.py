@@ -78,7 +78,10 @@ async def websocket(ws: WebSocket):
         match_id, since = subscription(query.get("matchId"), query.get("since", "0"))
         hub = ws.app.state.chat_hub if query.get("feed") == "chat" else ws.app.state.hub
         async with hub.subscribe(
-            match_id, since, leaderboard=query.get("leaderboard") == "1"
+            match_id,
+            since,
+            leaderboard=query.get("leaderboard") == "1",
+            fans=query.get("fans") == "1",
         ) as events:
             await ws.accept()
             tasks = [asyncio.create_task(receive(ws)), asyncio.create_task(stream(ws, events))]

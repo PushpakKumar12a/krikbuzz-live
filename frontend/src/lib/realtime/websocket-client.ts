@@ -1,5 +1,6 @@
 import { standings } from "@/features/leaderboard/data";
-import { applyBall, loadStandings, setFeedStatus, watchMatch, type FeedStatus } from "@/stores/realtime.slice";
+import { tally } from "@/features/fan-polls/votes";
+import { applyBall, loadFanVotes, loadStandings, setFeedStatus, watchMatch, type FeedStatus } from "@/stores/realtime.slice";
 import type { AppStore } from "@/stores/store";
 import { frame, historySince, OrderedFeed } from "./balls";
 
@@ -17,6 +18,12 @@ export function retryDelay(failures: number) {
   return Math.round(cap * (0.5 + Math.random() / 2));
 }
 
+export function socketOrigin() {
+  return process.env.NEXT_PUBLIC_API_URL ||
+    (process.env.NODE_ENV === "development" && location.port === "3000"
+      ? "http://127.0.0.1:8000" : location.origin);
+}
+
 export function watchFeed(store: AppStore, id: string, lastSeq: number, leaderboard = false) {
   store.dispatch(watchMatch(id));
   // Each delivery contains the full score. On first visit request the latest snapshot.
@@ -24,9 +31,7 @@ export function watchFeed(store: AppStore, id: string, lastSeq: number, leaderbo
   const firstCursor = Math.max(0, lastSeq - 1);
   const cursor = () => store.getState().realtime.latest?.seq ?? firstCursor;
   const status = (value: FeedStatus) => store.dispatch(setFeedStatus(value));
-  const apiOrigin = process.env.NEXT_PUBLIC_API_URL ||
-    (process.env.NODE_ENV === "development" && location.port === "3000"
-      ? "http://127.0.0.1:8000" : location.origin);
+  const apiOrigin = socketOrigin();
 
   let target = lastSeq;
   let failures = 0;
@@ -63,7 +68,7 @@ export function watchFeed(store: AppStore, id: string, lastSeq: number, leaderbo
     const feed = new OrderedFeed(id, cursor(), ball => store.dispatch(applyBall(ball)));
     let socket: WebSocket;
     try {
-      socket = new WebSocket(socketUrl(apiOrigin, id, feed.since, leaderboard));
+      socket = new WebSocket(socketUrl(apiOrigin, id, feed.since, leaderboard) + (leaderboard ? "&fans=1" : ""));
     } catch {
       reconnect();
       return;
@@ -114,8 +119,11 @@ export function watchFeed(store: AppStore, id: string, lastSeq: number, leaderbo
       if (!current()) return;
       recover = repair;
       // A completed handshake alone doesn't mean a cached score is current.
-      if (store.getState().realtime.latest) status("catchingUp");
-      else updateStatus();
+      if (store.getState().realtime.latest) {
+        status("catchingUp");
+        // Let replay fill known gaps before a pong can trigger another HTTP repair.
+        if (feed.since >= target) socket.send("ping");
+      } else updateStatus();
       window.clearTimeout(deadline);
       deadline = window.setTimeout(fail, 25_000);
       heartbeat = window.setInterval(() => {
@@ -127,6 +135,13 @@ export function watchFeed(store: AppStore, id: string, lastSeq: number, leaderbo
       if (!current()) return;
       try {
         const raw = JSON.parse(message.data);
+        if (raw?.type === "fans") {
+          if (!leaderboard || raw.match_id !== id || raw.version !== 1) return;
+          const totals = tally.safeParse(raw);
+          if (totals.success) store.dispatch(loadFanVotes(totals.data));
+          else if (raw.unavailable === true) store.dispatch(loadFanVotes(null));
+          return;
+        }
         if (raw?.type === "leaderboard") {
           // Optional snapshots never advance or interrupt the ordered ball feed.
           const board = standings.safeParse(raw);

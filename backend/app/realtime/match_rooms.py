@@ -12,6 +12,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.modules.chat import repository as chat_log
+from app.modules.fan_votes import repository as votes
 from app.modules.leaderboard.repository import UnknownCycle, standings
 from app.modules.matches.models import Match
 from app.modules.scoring.models import Ball
@@ -21,6 +22,7 @@ logger = logging.getLogger(__name__)
 PAGE_SIZE = 128
 QUEUE_SIZE = 32
 RECOVERY_SECONDS = 0.6
+VOTE_RECOVERY_SECONDS = 5
 
 
 class InvalidSubscription(Exception):
@@ -35,6 +37,10 @@ class FeedUnavailable(Exception):
 class Room:
     queues: set[asyncio.Queue] = field(default_factory=set)
     viewers: set[asyncio.Queue] = field(default_factory=set)
+    fans: dict[asyncio.Queue, dict | None] = field(default_factory=dict)
+    votes_changed: asyncio.Event = field(default_factory=asyncio.Event)
+    vote_reader: asyncio.Task | None = None
+    vote_snapshot: dict | None = None
     refresh: asyncio.Event = field(default_factory=asyncio.Event)
     rankings: asyncio.Task | None = None
     snapshot: dict | None = None
@@ -48,6 +54,7 @@ class Room:
                 # Disconnect this consumer. It can resume from its own last applied sequence.
                 self.queues.remove(queue)
                 self.viewers.discard(queue)
+                self.fans.pop(queue, None)
                 while not queue.empty():
                     queue.get_nowait()
                 queue.put_nowait(None)
@@ -70,6 +77,34 @@ class MatchHub:
         room = self.rooms.get(match_id)
         if room and (room.cursor is None or seq > room.cursor):
             room.wake.set()
+
+    def notify_votes(self, match_id: str) -> None:
+        room = self.rooms.get(match_id)
+        if room and room.fans:
+            room.votes_changed.set()
+
+    async def _votes(self, match_id: str, room: Room) -> None:
+        # Collapse bursts into one snapshot per room, outside the ball reader.
+        while True:
+            try:
+                await asyncio.wait_for(room.votes_changed.wait(), VOTE_RECOVERY_SECONDS)
+            except TimeoutError:
+                pass
+            room.votes_changed.clear()
+            try:
+                async with asyncio.timeout(3), self.sessions() as session:
+                    snapshot = await votes.snapshot(session, match_id)
+            except (SQLAlchemyError, OSError):
+                logger.warning("Vote refresh deferred match=%s", match_id)
+                snapshot = {"type": "fans", "version": 1, "match_id": match_id, "unavailable": True}
+            if snapshot:
+                room.vote_snapshot = snapshot
+                for queue, sent in room.fans.items():
+                    # Retry skipped snapshots on the next refresh. Reserve space for balls.
+                    if sent != snapshot and queue.qsize() < QUEUE_SIZE // 2:
+                        queue.put_nowait(snapshot)
+                        room.fans[queue] = snapshot
+            await asyncio.sleep(0.2)
 
     async def _page(self, match_id: str, after: int, through: int | None = None) -> list[dict]:
         if self.chat:
@@ -100,6 +135,11 @@ class MatchHub:
                         raise FeedUnavailable
                     room.cursor = event["seq"]
                     room.broadcast(event)
+                    if room.fans and any(
+                        event.get(k) != (room.vote_snapshot or {}).get(k)
+                        for k in ("cycle", "innings", "over")
+                    ):
+                        room.votes_changed.set()
                     if room.viewers and (
                         event.get("over_complete")
                         or event.get("innings_complete")
@@ -146,6 +186,9 @@ class MatchHub:
             event = await queue.get()
             if event is None:
                 raise FeedUnavailable
+            if event["type"] == "fans":
+                yield event
+                continue
             if event["type"] == "leaderboard":
                 if event["through_seq"] > board_seq:
                     board_seq = event["through_seq"]
@@ -160,11 +203,11 @@ class MatchHub:
 
     @asynccontextmanager
     async def subscribe(
-        self, match_id: str, since: int, *, leaderboard: bool = False
+        self, match_id: str, since: int, *, leaderboard: bool = False, fans: bool = False
     ) -> AsyncIterator[AsyncIterator[dict]]:
         if self.sessions is None:
             raise FeedUnavailable
-        if self.chat and leaderboard:
+        if self.chat and (leaderboard or fans):
             raise InvalidSubscription
         room = self.rooms.setdefault(match_id, Room())
         queue = asyncio.Queue(maxsize=QUEUE_SIZE)
@@ -173,7 +216,13 @@ class MatchHub:
             if self.redis is not None and self.listener is None:
                 self.ready = asyncio.Event()
                 self.listener = asyncio.create_task(
-                    listen(self.redis, self.ready, self.notify, chat=self.chat)
+                    listen(
+                        self.redis,
+                        self.ready,
+                        self.notify,
+                        chat=self.chat,
+                        notify_votes=self.notify_votes,
+                    )
                 )
             if self.listener and not self.ready.is_set():
                 try:
@@ -192,6 +241,15 @@ class MatchHub:
                 room.reader = asyncio.create_task(self._read(match_id, room))
             # Another join or live read may have advanced the room during the snapshot.
             through = max(room.cursor, high)
+            if fans and queue in room.queues:
+                room.fans[queue] = None
+                if room.vote_reader is None or room.vote_reader.done():
+                    room.vote_reader = asyncio.create_task(self._votes(match_id, room))
+                if room.vote_snapshot and not queue.full():
+                    queue.put_nowait(room.vote_snapshot)
+                    room.fans[queue] = room.vote_snapshot
+                else:
+                    room.votes_changed.set()
             if leaderboard and queue in room.queues:
                 room.viewers.add(queue)
                 if room.rankings is None or room.rankings.done():
@@ -205,7 +263,12 @@ class MatchHub:
         finally:
             room.queues.discard(queue)
             room.viewers.discard(queue)
+            room.fans.pop(queue, None)
             tasks = []
+            if not room.fans and room.vote_reader:
+                tasks.append(room.vote_reader)
+                room.vote_reader = None
+                room.vote_snapshot = None
             if not room.viewers and room.rankings:
                 tasks.append(room.rankings)
                 room.rankings = None
@@ -224,6 +287,7 @@ class MatchHub:
     async def close(self) -> None:
         tasks = [room.reader for room in self.rooms.values() if room.reader]
         tasks.extend(room.rankings for room in self.rooms.values() if room.rankings)
+        tasks.extend(room.vote_reader for room in self.rooms.values() if room.vote_reader)
         if self.listener:
             tasks.append(self.listener)
         for room in self.rooms.values():

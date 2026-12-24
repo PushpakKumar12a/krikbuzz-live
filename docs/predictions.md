@@ -56,10 +56,29 @@ rankings. A completed over that ends the innings still counts.
 
 ## Standings and personal results
 
-Open the live Match Centre and select **Leaderboard** below the score to see
-the top 50 fans, or **My picks** for your own history. Entry controls are scheduled
-for Phase 3.4. Until then use the submission API above. An empty table means
-no predictions have been scored in this cycle.
+Open **Predict the over** below the live score. Sign in, choose a run range
+and select **Lock pick**. Check the innings and over shown on the card before
+confirming. The card uses the server's open window, pauses during a score
+disconnect and clears an unsubmitted selection when the window advances.
+It only displays **Pick saved** after a matching receipt or history record.
+
+Select **Leaderboard** for the top 50 fans or **My picks** for your own
+history. An empty leaderboard means no predictions have been scored this cycle.
+
+**My picks** also shows the current and best streak of exact predictions this
+cycle. The browser derives them from the server's private scored results in
+chronological order. A 10-point result extends the streak. A 3-point or
+zero-point result resets it. Unplayed, pending and void picks have no effect.
+The streak carries into the chase and resets with the next match.
+
+| Badge | Requirement in this cycle |
+| --- | --- |
+| On target | One exact pick |
+| Hat-trick | Three consecutive exact picks |
+| Regular | Five scored picks |
+
+Earned badges last through the cycle, including after a streak ends.
+Badges, [emoji reactions and team votes](fan-votes.md) award no extra points.
 
 `GET /api/matches/demo/leaderboard` is public. It accepts optional `limit`
 (1–100, default 50) and `offset` (zero or higher, default 0). Ranks are one-based
@@ -89,8 +108,9 @@ parameters return 422, and database failures return 503. Missing or expired
 credentials on the private route return 401. Errors use the API's `detail` field.
 
 The [live protocol](websocket-protocol.md) carries public snapshots only.
-While **My picks** is open, the client refreshes private results over HTTP
-after over and innings boundaries. Signing out removes the personal display.
+The signed-in prediction card and **My picks** share one private history
+query. It restores a saved choice and refreshes after submissions and
+settlement. Signing out removes the personal display.
 The client keeps the access token in memory and excludes it from query keys.
 
 ## Verification

@@ -1,9 +1,11 @@
 "use client";
 
-import { ChevronDown, Target, Trophy } from "lucide-react";
+import { Award, ChevronDown, Flame, Target, Trophy } from "lucide-react";
 import Link from "next/link";
 import { memo, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { useMatchLogin } from "@/features/auth/session";
+import { progress } from "@/features/achievements/streaks";
 import { ApiError } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { useAppSelector } from "@/stores/hooks";
@@ -47,13 +49,15 @@ function Rankings({ match, live }: { match: MatchCycle; live: Standings | null }
 }
 
 function MyPicks({ match }: { match: MatchCycle }) {
+  const login = useMatchLogin(match.id);
   const { signedIn, data, error, refetch } = useHistory(match);
   if (!signedIn || (error instanceof ApiError && error.status === 401)) return (
-    <p className={notice}><Link href="/login" className="font-bold text-accent underline">Log in</Link> to see your picks and accuracy.</p>
+    <p className={notice}><Link {...login} className="font-bold text-accent underline">Log in</Link> to see your picks and accuracy.</p>
   );
   if (error) return <Unavailable retry={refetch} />;
   if (!data) return <p role="status" className={notice}>Loading your picks…</p>;
   if (!data.predictions.length) return <p className={notice}>You haven’t made a prediction in this match yet.</p>;
+  const { current, best, badges } = progress(data.predictions);
   return <>
     <dl className="grid grid-cols-3 gap-2 divide-x divide-border py-4 text-center">
       {[["Points", data.points], ["Correct", data.correct + "/" + data.scored],
@@ -61,6 +65,25 @@ function MyPicks({ match }: { match: MatchCycle }) {
         <div key={name}><dt className="text-xs font-semibold text-muted-foreground">{name}</dt>
           <dd className="text-2xl font-extrabold tabular-nums">{value}</dd></div>)}
     </dl>
+    <div className="mx-3 mb-4 rounded-xl bg-muted/60 p-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm font-bold">
+        <span className="inline-flex items-center gap-1.5">
+          <Flame aria-hidden className="size-4 text-orange-500" />Exact pick streak · {current}
+        </span>
+        <span className="text-xs text-muted-foreground">Best this match · {best}</span>
+      </div>
+      <ul aria-label="Achievements" className="mt-3 flex flex-wrap gap-2">
+        {badges.map(badge => <li key={badge.name} className={cn("flex-1 rounded-lg border px-2 py-2 text-center text-xs",
+          badge.earned ? "border-emerald-500/40 bg-emerald-100 text-emerald-950 dark:bg-emerald-950 dark:text-highlight" :
+            "border-border text-muted-foreground")}>
+          <span className="sr-only">{badge.earned ? "Earned" : "Locked"} </span>
+          <span className="flex items-center justify-center gap-1 font-bold">
+            <Award className="size-4 shrink-0" aria-hidden />{badge.name}
+          </span>
+          <span className="mt-1 block">{badge.rule}</span>
+        </li>)}
+      </ul>
+    </div>
     <div className="max-h-72 overflow-y-auto">
       <table aria-label="Prediction history" className="w-full text-center">
         <thead className={heading}><tr><th>Innings</th><th>Over</th><th>Pick</th><th>Runs</th><th>Points</th></tr></thead>
@@ -85,7 +108,7 @@ export const PredictionResults = memo(function PredictionResults({ id, cycle }: 
   const live = standings?.cycle === cycle && standings.match_id === id ? standings : null;
   const leader = live?.entries[0];
   const match = { id, cycle, settled };
-  return <section aria-label="Prediction results" className="mt-4 rounded-2xl border border-border bg-card">
+  return <section aria-label="Prediction results" className="min-w-0 border-t border-border">
     <div className="flex items-center justify-between gap-1 p-1.5">
       <Button variant="ghost" className="h-10 gap-2 px-2 font-bold sm:px-4" aria-expanded={open === "board"}
         onClick={() => setOpen(open === "board" ? null : "board")}>

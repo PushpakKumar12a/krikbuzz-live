@@ -1,6 +1,7 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type { Ball } from "@/lib/realtime/balls";
 import type { Standings } from "@/features/leaderboard/data";
+import { comparePosition, type Tally } from "@/features/fan-polls/votes";
 import { appendDelivery, buildCard, type Scorecard, type Snapshot } from "@/features/scorecard/scorecard";
 
 export type FeedStatus = "connecting" | "catchingUp" | "connected" | "reconnecting" | "offline";
@@ -12,6 +13,7 @@ interface RealtimeState {
   card: Scorecard | null;
   pending: Ball[];
   standings: Standings | null;
+  fans?: Tally | null;
   settled: number;
 }
 
@@ -30,6 +32,13 @@ const realtime = createSlice({
     },
     setFeedStatus(state, { payload }: PayloadAction<FeedStatus>) {
       state.status = payload;
+      if (payload === "reconnecting" || payload === "offline") state.fans = undefined;
+    },
+    loadFanVotes(state, { payload }: PayloadAction<Tally | null>) {
+      if (payload && (payload.match_id !== state.matchId ||
+          (state.latest && comparePosition(payload, state.latest) < 0) ||
+          (state.fans && comparePosition(payload, state.fans) < 0))) return;
+      state.fans = payload;
     },
     loadStandings(state, { payload }: PayloadAction<Standings>) {
       if (payload.match_id !== state.matchId || payload.cycle < (state.latest?.cycle ?? 1)) return;
@@ -44,6 +53,7 @@ const realtime = createSlice({
         state.pending = [];
         state.settled = 0;
         if (state.standings && state.standings.cycle < payload.cycle) state.standings = null;
+        if (state.fans && state.fans.cycle < payload.cycle) state.fans = undefined;
       }
       if (payload.over_complete || payload.innings_complete) state.settled = payload.seq;
       state.latest = payload;
@@ -60,5 +70,5 @@ const realtime = createSlice({
   },
 });
 
-export const { watchMatch, setFeedStatus, applyBall, loadCard, loadStandings } = realtime.actions;
+export const { watchMatch, setFeedStatus, applyBall, loadCard, loadStandings, loadFanVotes } = realtime.actions;
 export default realtime.reducer;

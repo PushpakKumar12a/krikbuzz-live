@@ -3,7 +3,9 @@
 import { Radio, RefreshCw, WifiOff } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
-import { PredictionResults } from "@/features/leaderboard/prediction-results";
+import { FanChat } from "@/features/chat/fan-chat";
+import { FanBar } from "@/features/fan-polls/fan-bar";
+import { PredictionCard } from "@/features/predictions/prediction-card";
 import { BallMark, Deliveries } from "@/features/scorecard/deliveries";
 import { matchSummary, type Scorecard } from "@/features/scorecard/scorecard";
 import { PlayerTables } from "@/features/scorecard/tables";
@@ -122,7 +124,15 @@ export function MatchFeed({ match }: { match: Match }) {
       </div>
       {ball ? <Board match={match} ball={ball} card={card} /> : <p className="py-8">Waiting for the score</p>}
     </section>
-    {ball && <PredictionResults id={match.id} cycle={ball.cycle} />}
+    {ball && <FanBar key={match.id + ":" + ball.cycle}
+      id={match.id} cycle={ball.cycle} innings={ball.innings} over={ball.over}
+      home={match.home_team} away={match.away_team} closed={!!ball.result} />}
+    <div className="mt-4 grid gap-4 md:grid-cols-[minmax(0,1.65fr)_minmax(315px,1fr)] lg:gap-6">
+      {ball ? <PredictionCard id={match.id} cycle={ball.cycle} innings={ball.innings} over={ball.over}
+        connected={status === "connected"} endedEarly={ball.innings_complete && ball.over < match.overs_limit} /> :
+        <MatchNotice>Waiting for the next prediction window…</MatchNotice>}
+      <FanChat id={match.id} />
+    </div>
     {card && ball ? <InningsView key={ball.cycle} card={card} /> :
       <div className="mt-5"><MatchNotice>{error ? <>
         Scorecard unavailable.

@@ -55,3 +55,9 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     </AccountContext.Provider>
   );
 }
+
+// These links also appear when a protected match request rejects the current session.
+export function useMatchLogin(id: string) {
+  const { user, signOut } = useAccount();
+  return { href: "/login?match=" + encodeURIComponent(id), onClick: user ? signOut : undefined };
+}

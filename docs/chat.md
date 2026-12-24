@@ -4,6 +4,19 @@ Each public match ID has a persistent room. The looping `demo` match keeps the
 same room across innings and cycles. Chat and deliveries have independent
 sequence numbers, subscriptions and queues.
 
+## In the Match Centre
+
+Anyone can read **Fan chat** below the live score. Sign in from the panel to
+return to the same match and post. The panel starts with the newest 30 messages.
+**Earlier messages** loads more while preserving your reading position. The
+panel keeps up to 300 messages and offers **New messages** to jump back to live
+chat when you scroll up.
+
+The send button pauses during reconnects and while moderation runs. Only
+confirmed posts appear. A rejected message stays in the input for editing.
+Rate limits show a countdown. If delivery is uncertain, check the room before
+retrying. The client never automatically resubmits a post.
+
 ## Setup
 
 Apply Alembic revision `0005` before using chat. Add the Upstash TCP connection
@@ -108,3 +121,11 @@ check with Upstash, Groq, PostgreSQL and mocked Supabase authentication returned
 422 for the insult and 200 for the cricket comment. Only the approved comment
 appeared in history and on the native WebSocket. These examples verify the
 integration. They do not measure accuracy across languages or types of abuse.
+
+From `frontend/`, run `bun run test:e2e engagement` for desktop and mobile
+checks with mocked HTTP and WebSocket responses. These cover pagination,
+blocked drafts, expired sessions, retry countdowns and duplicate delivery
+after reconnect. A separate local production build check used two isolated
+Chrome sessions, FastAPI, local PostgreSQL, Upstash and Groq with mocked
+Supabase sign-in. The sender and a mobile spectator each saw one copy of
+the approved comment and the updated leaderboard without reloading.
