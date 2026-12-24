@@ -22,6 +22,7 @@ from app.modules.chat.router import router as chat_router
 from app.modules.commentary.router import router as commentary_router
 from app.modules.fan_votes.router import router as votes_router
 from app.modules.leaderboard.router import router as leaderboard_router
+from app.modules.matches.ask_router import router as ask_router
 from app.modules.matches.router import router as matches_router
 from app.modules.predictions.router import router as predictions_router
 from app.modules.teams.router import router as teams_router
@@ -44,7 +45,13 @@ def create_app() -> FastAPI:
         auth_client = create_auth_client(settings)
         app.state.auth_client = auth_client
         moderator = create_provider(settings, model=settings.groq_moderation_model)
+        ai = (
+            moderator
+            if settings.ai_model is None or settings.ai_model == settings.groq_moderation_model
+            else create_provider(settings)
+        )
         app.state.moderator = moderator
+        app.state.ai = ai
         hub = MatchHub(app.state.sessions, redis)
         chat_hub = MatchHub(app.state.sessions, redis, chat=True)
         app.state.chat_hub = chat_hub
@@ -58,6 +65,8 @@ def create_app() -> FastAPI:
             await gateway.close()
             await hub.close()
             await chat_hub.close()
+            if ai is not None and ai is not moderator:
+                await ai.aclose()
             if moderator is not None:
                 await moderator.aclose()
             if auth_client is not None:
@@ -71,6 +80,7 @@ def create_app() -> FastAPI:
     app.state.frontend_origins = settings.cors_origins
     app.state.simulator_secret = settings.simulator_secret
     app.include_router(matches_router)
+    app.include_router(ask_router)
     app.include_router(predictions_router)
     app.include_router(leaderboard_router)
     app.include_router(chat_router)
@@ -100,6 +110,12 @@ def create_app() -> FastAPI:
 
     @app.exception_handler(RequestValidationError)
     async def validation_error(request: Request, exc: RequestValidationError):
+        if request.url.path.endswith("/ask"):
+            return JSONResponse(
+                {"detail": "Invalid question input"},
+                status_code=422,
+                headers={"Cache-Control": "no-store"},
+            )
         if request.url.path.endswith("/chat"):
             return JSONResponse(
                 {"detail": "Invalid chat input"},
