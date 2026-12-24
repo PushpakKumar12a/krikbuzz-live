@@ -1,10 +1,12 @@
-import asyncio
-import json
+from pydantic import BaseModel, ConfigDict, StrictBool
 
-from pydantic import BaseModel, ConfigDict, StrictBool, ValidationError
+from app.ai.exceptions import Blocked
+from app.ai.prompts.base import encode_untrusted
+from app.ai.prompts.moderation import MODERATION_PROMPT
+from app.ai.providers.base import Classifier
+from app.ai.schemas import generate_structured
 
-from app.ai.prompts.moderation import CHAT_POLICY
-from app.ai.providers.base import Blocked, Classifier, ProviderUnavailable
+__all__ = ["Blocked", "Verdict", "moderate"]
 
 
 class Verdict(BaseModel):
@@ -14,17 +16,12 @@ class Verdict(BaseModel):
 
 
 async def moderate(provider: Classifier | None, text: str) -> None:
-    if provider is None:
-        raise ProviderUnavailable
-    try:
-        async with asyncio.timeout(6):
-            output = await provider.complete(
-                CHAT_POLICY,
-                json.dumps({"text": text}, ensure_ascii=False),
-                Verdict.model_json_schema(),
-            )
-        verdict = Verdict.model_validate_json(output)
-    except (TimeoutError, ValidationError):
-        raise ProviderUnavailable from None
+    verdict = await generate_structured(
+        provider,
+        policy=MODERATION_PROMPT.system,
+        data=encode_untrusted({"text": text}),
+        schema=Verdict,
+        config=MODERATION_PROMPT.config,
+    )
     if not verdict.allow:
         raise Blocked

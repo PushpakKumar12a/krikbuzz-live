@@ -1,8 +1,9 @@
 import re
 from functools import lru_cache
+from typing import Literal
 from urllib.parse import urlsplit
 
-from pydantic import SecretStr, field_validator
+from pydantic import Field, SecretStr, field_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -20,6 +21,10 @@ class Settings(BaseSettings):
     redis_url: SecretStr | None = None
     groq_api_key: SecretStr | None = None
     groq_moderation_model: str = "openai/gpt-oss-20b"
+    ai_provider: Literal["groq"] = "groq"
+    ai_model: str | None = None
+    ai_timeout_seconds: float = Field(default=6.0, gt=0, le=30)
+    ai_max_retries: int = Field(default=1, ge=0, le=3)
 
     @field_validator("simulator_secret")
     @classmethod

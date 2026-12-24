@@ -12,6 +12,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
 from app.modules.chat import repository as chat_log
+from app.modules.commentary import repository as commentary_log
 from app.modules.fan_votes import repository as votes
 from app.modules.leaderboard.repository import UnknownCycle, standings
 from app.modules.matches.models import Match
@@ -23,6 +24,8 @@ PAGE_SIZE = 128
 QUEUE_SIZE = 32
 RECOVERY_SECONDS = 0.6
 VOTE_RECOVERY_SECONDS = 5
+COMMENTARY_RECOVERY_SECONDS = 3
+COMMENTARY_TAIL = 50
 
 
 class InvalidSubscription(Exception):
@@ -41,6 +44,9 @@ class Room:
     votes_changed: asyncio.Event = field(default_factory=asyncio.Event)
     vote_reader: asyncio.Task | None = None
     vote_snapshot: dict | None = None
+    commentary: dict[asyncio.Queue, dict[int, tuple[str, str, str]]] = field(default_factory=dict)
+    commentary_changed: asyncio.Event = field(default_factory=asyncio.Event)
+    commentary_reader: asyncio.Task | None = None
     refresh: asyncio.Event = field(default_factory=asyncio.Event)
     rankings: asyncio.Task | None = None
     snapshot: dict | None = None
@@ -55,6 +61,7 @@ class Room:
                 self.queues.remove(queue)
                 self.viewers.discard(queue)
                 self.fans.pop(queue, None)
+                self.commentary.pop(queue, None)
                 while not queue.empty():
                     queue.get_nowait()
                 queue.put_nowait(None)
@@ -82,6 +89,47 @@ class MatchHub:
         room = self.rooms.get(match_id)
         if room and room.fans:
             room.votes_changed.set()
+
+    def notify_commentary(self, match_id: str, seq: int) -> None:
+        room = self.rooms.get(match_id)
+        if room and room.commentary and seq > 0:
+            room.commentary_changed.set()
+
+    async def _commentary(self, match_id: str, room: Room) -> None:
+        # Poll outside the ball reader so AI commentary never delays live scores.
+        while True:
+            try:
+                await asyncio.wait_for(room.commentary_changed.wait(), COMMENTARY_RECOVERY_SECONDS)
+            except TimeoutError:
+                pass
+            room.commentary_changed.clear()
+            if not room.commentary:
+                continue
+            since = max(0, (room.cursor or 0) - COMMENTARY_TAIL)
+            try:
+                async with asyncio.timeout(3), self.sessions() as session:
+                    items = await commentary_log.list_commentary(
+                        session, match_id, since=since, limit=COMMENTARY_TAIL + 50
+                    )
+            except (SQLAlchemyError, OSError):
+                logger.warning("Commentary refresh deferred match=%s", match_id)
+                await asyncio.sleep(0.5)
+                continue
+            if not items:
+                continue
+            for queue, sent in tuple(room.commentary.items()):
+                for item in items:
+                    marker = (item.source, item.status, item.text)
+                    if sent.get(item.seq) == marker:
+                        continue
+                    if queue.qsize() >= QUEUE_SIZE // 2:
+                        break
+                    queue.put_nowait(item.model_dump(mode="json"))
+                    sent[item.seq] = marker
+                if len(sent) > COMMENTARY_TAIL * 2:
+                    for old_seq in sorted(sent)[:-COMMENTARY_TAIL]:
+                        sent.pop(old_seq, None)
+            await asyncio.sleep(0.2)
 
     async def _votes(self, match_id: str, room: Room) -> None:
         # Collapse bursts into one snapshot per room, outside the ball reader.
@@ -189,6 +237,9 @@ class MatchHub:
             if event["type"] == "fans":
                 yield event
                 continue
+            if event["type"] == "commentary":
+                yield event
+                continue
             if event["type"] == "leaderboard":
                 if event["through_seq"] > board_seq:
                     board_seq = event["through_seq"]
@@ -203,11 +254,17 @@ class MatchHub:
 
     @asynccontextmanager
     async def subscribe(
-        self, match_id: str, since: int, *, leaderboard: bool = False, fans: bool = False
+        self,
+        match_id: str,
+        since: int,
+        *,
+        leaderboard: bool = False,
+        fans: bool = False,
+        commentary: bool = False,
     ) -> AsyncIterator[AsyncIterator[dict]]:
         if self.sessions is None:
             raise FeedUnavailable
-        if self.chat and (leaderboard or fans):
+        if self.chat and (leaderboard or fans or commentary):
             raise InvalidSubscription
         room = self.rooms.setdefault(match_id, Room())
         queue = asyncio.Queue(maxsize=QUEUE_SIZE)
@@ -222,6 +279,7 @@ class MatchHub:
                         self.notify,
                         chat=self.chat,
                         notify_votes=self.notify_votes,
+                        notify_commentary=self.notify_commentary,
                     )
                 )
             if self.listener and not self.ready.is_set():
@@ -250,6 +308,11 @@ class MatchHub:
                     room.fans[queue] = room.vote_snapshot
                 else:
                     room.votes_changed.set()
+            if commentary and queue in room.queues:
+                room.commentary[queue] = {}
+                if room.commentary_reader is None or room.commentary_reader.done():
+                    room.commentary_reader = asyncio.create_task(self._commentary(match_id, room))
+                room.commentary_changed.set()
             if leaderboard and queue in room.queues:
                 room.viewers.add(queue)
                 if room.rankings is None or room.rankings.done():
@@ -264,7 +327,11 @@ class MatchHub:
             room.queues.discard(queue)
             room.viewers.discard(queue)
             room.fans.pop(queue, None)
+            room.commentary.pop(queue, None)
             tasks = []
+            if not room.commentary and room.commentary_reader:
+                tasks.append(room.commentary_reader)
+                room.commentary_reader = None
             if not room.fans and room.vote_reader:
                 tasks.append(room.vote_reader)
                 room.vote_reader = None
@@ -288,6 +355,9 @@ class MatchHub:
         tasks = [room.reader for room in self.rooms.values() if room.reader]
         tasks.extend(room.rankings for room in self.rooms.values() if room.rankings)
         tasks.extend(room.vote_reader for room in self.rooms.values() if room.vote_reader)
+        tasks.extend(
+            room.commentary_reader for room in self.rooms.values() if room.commentary_reader
+        )
         if self.listener:
             tasks.append(self.listener)
         for room in self.rooms.values():

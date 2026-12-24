@@ -4,6 +4,7 @@ from pydantic import TypeAdapter
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from app.modules.commentary.repository import enqueue_ball
 from app.modules.matches.models import Match
 from app.modules.players.models import Player
 from app.modules.predictions.domain import Window
@@ -84,10 +85,11 @@ async def tick(session: AsyncSession, match_id: str) -> Tick:
         match.last_seq = state.seq
         match.last_ball_at = now
         match.status = "live"
+        # Flush the delivery first so commentary and settlement FKs can reference it.
+        await session.flush()
+        await enqueue_ball(session, match_id, state.seq)
         over = state.score.last_over
         if over.complete or state.score.complete:
-            # Insert the referenced delivery before writing the settlement foreign key.
-            await session.flush()
             await settle_predictions(
                 session,
                 match_id,

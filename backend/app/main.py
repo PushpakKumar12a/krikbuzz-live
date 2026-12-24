@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from redis.exceptions import RedisError
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from app.ai.providers.groq import create_groq
+from app.ai.factory import create_provider
 from app.core.config import get_settings
 from app.database.session import create_engine
 from app.infrastructure.redis.client import create_redis_client
@@ -19,6 +19,7 @@ from app.modules.admin.router import router as admin_router
 from app.modules.auth.exceptions import AuthError
 from app.modules.auth.router import router as auth_router
 from app.modules.chat.router import router as chat_router
+from app.modules.commentary.router import router as commentary_router
 from app.modules.fan_votes.router import router as votes_router
 from app.modules.leaderboard.router import router as leaderboard_router
 from app.modules.matches.router import router as matches_router
@@ -42,7 +43,7 @@ def create_app() -> FastAPI:
         app.state.redis = redis
         auth_client = create_auth_client(settings)
         app.state.auth_client = auth_client
-        moderator = create_groq(settings)
+        moderator = create_provider(settings, model=settings.groq_moderation_model)
         app.state.moderator = moderator
         hub = MatchHub(app.state.sessions, redis)
         chat_hub = MatchHub(app.state.sessions, redis, chat=True)
@@ -58,7 +59,7 @@ def create_app() -> FastAPI:
             await hub.close()
             await chat_hub.close()
             if moderator is not None:
-                await moderator.client.aclose()
+                await moderator.aclose()
             if auth_client is not None:
                 await auth_client.aclose()
             if engine is not None:
@@ -73,6 +74,7 @@ def create_app() -> FastAPI:
     app.include_router(predictions_router)
     app.include_router(leaderboard_router)
     app.include_router(chat_router)
+    app.include_router(commentary_router)
     app.include_router(votes_router)
     app.include_router(teams_router)
     app.include_router(auth_router)

@@ -12,11 +12,13 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
+from app.modules.commentary import repository as commentary_repo
 from app.modules.scoring.models import Ball
 
 logger = logging.getLogger(__name__)
 CHANNEL = "krikbuzz:balls:v1"
 CHAT_CHANNEL = "krikbuzz:chat:v1"
+COMMENTARY_CHANNEL = "krikbuzz:commentary:v1"
 
 
 async def publish_pending(
@@ -62,6 +64,24 @@ async def publish_votes(redis: Redis, match_id: str) -> None:
         logger.warning("Vote notification missed match=%s", match_id)
 
 
+async def publish_commentary_pending(
+    sessions: async_sessionmaker, redis: Redis | None, *, limit: int = 50
+) -> None:
+    """Publish committed commentary rows via outbox so missed Redis notices recover."""
+    if redis is None:
+        return
+    try:
+        async with asyncio.timeout(2):
+            async with sessions() as session:
+                pending = await commentary_repo.pending_publications(session, limit=limit)
+            for match_id, seq in pending:
+                await redis.publish(COMMENTARY_CHANNEL, json.dumps([match_id, seq]))
+                async with sessions.begin() as session:
+                    await commentary_repo.mark_published(session, match_id, seq)
+    except (RedisError, SQLAlchemyError, OSError) as exc:
+        logger.warning("Commentary publication deferred: %s", type(exc).__name__)
+
+
 async def listen(
     redis: Redis,
     ready: asyncio.Event,
@@ -69,25 +89,48 @@ async def listen(
     *,
     chat: bool = False,
     notify_votes: Callable[[str], None] | None = None,
+    notify_commentary: Callable[[str, int], None] | None = None,
 ) -> None:
     delay = 0.25
+    channels = (CHAT_CHANNEL,) if chat else (CHANNEL, COMMENTARY_CHANNEL)
     while True:
         try:
             async with redis.pubsub() as subscriber:
-                await subscriber.subscribe(CHAT_CHANNEL if chat else CHANNEL)
+                await subscriber.subscribe(*channels)
+                subscribed: set[str] = set()
                 while True:
                     message = await subscriber.get_message(timeout=1)
                     if not message:
                         continue
                     if message["type"] == "subscribe":
-                        delay = 0.25
-                        ready.set()
+                        channel = message.get("channel")
+                        if isinstance(channel, bytes):
+                            channel = channel.decode("utf-8", errors="ignore")
+                        if not isinstance(channel, str):
+                            delay = 0.25
+                            ready.set()
+                        else:
+                            subscribed.add(channel)
+                            if len(subscribed) >= len(channels):
+                                delay = 0.25
+                                ready.set()
                     elif message["type"] == "message":
+                        channel = message.get("channel")
+                        if isinstance(channel, bytes):
+                            channel = channel.decode("utf-8", errors="ignore")
                         try:
                             match, seq = json.loads(message["data"])
                         except (TypeError, ValueError):
                             continue
-                        if isinstance(match, str) and type(seq) is int and seq > 0:
+                        if channel == COMMENTARY_CHANNEL and not chat:
+                            if (
+                                notify_commentary
+                                and isinstance(match, str)
+                                and type(seq) is int
+                                and seq > 0
+                            ):
+                                notify_commentary(match, seq)
+                        elif isinstance(match, str) and type(seq) is int and seq > 0:
                             notify(match, seq)
                         elif isinstance(match, str) and seq == "fans" and not chat and notify_votes:
                             notify_votes(match)

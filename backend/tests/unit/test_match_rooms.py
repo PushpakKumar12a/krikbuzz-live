@@ -51,7 +51,7 @@ def test_listener_recovers_after_failure_and_ignores_malformed_payloads():
             async def pubsub(self):
                 yield self
 
-            async def subscribe(self, channel):
+            async def subscribe(self, *channels):
                 self.attempts += 1
                 if self.attempts == 1:
                     raise RedisUnavailable
@@ -121,7 +121,7 @@ def test_listener_routes_vote_notices_only_on_match_hub():
                 async def pubsub(self):
                     yield self
 
-                async def subscribe(self, channel):
+                async def subscribe(self, *channels):
                     pass
 
                 async def get_message(self, timeout):

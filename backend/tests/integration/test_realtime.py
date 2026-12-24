@@ -284,7 +284,8 @@ async def chat_fan(settings, monkeypatch):
 
     monkeypatch.setattr("app.main.create_auth_client", lambda _: mock_client(identity))
     monkeypatch.setattr(
-        "app.main.create_groq", lambda _: Groq(mock_client(verdict), "openai/gpt-oss-20b")
+        "app.main.create_provider",
+        lambda *_, **__: Groq(mock_client(verdict), "openai/gpt-oss-20b"),
     )
     engine = create_engine(settings)
     try:

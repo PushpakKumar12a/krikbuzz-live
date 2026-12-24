@@ -82,6 +82,7 @@ async def websocket(ws: WebSocket):
             since,
             leaderboard=query.get("leaderboard") == "1",
             fans=query.get("fans") == "1",
+            commentary=query.get("commentary") == "1",
         ) as events:
             await ws.accept()
             tasks = [asyncio.create_task(receive(ws)), asyncio.create_task(stream(ws, events))]
