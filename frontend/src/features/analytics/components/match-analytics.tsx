@@ -149,9 +149,9 @@ export const MatchAnalytics = memo(function MatchAnalytics({
   return (
     <section
       aria-label="Match analytics"
-      className="mt-6 rounded-[18px] border border-border bg-card p-4 sm:p-5"
+      className="mt-6 rounded-[18px] border border-border bg-card p-3 sm:p-5"
     >
-      <div className="flex flex-wrap items-center justify-between gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
         <h2 className="flex items-center gap-2 text-lg font-extrabold tracking-tight">
           <TrendingUp aria-hidden className="size-5 text-accent" />
           Match analytics
@@ -181,7 +181,7 @@ export const MatchAnalytics = memo(function MatchAnalytics({
       </div>
 
       {estimate && winSeries && (
-        <div className="mt-4 rounded-xl border border-border bg-muted/40 p-3.5 sm:p-4">
+        <div className="mt-4 rounded-xl border border-border bg-muted/40 p-3 sm:p-4">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
             <span className="flex items-center gap-1.5 text-foreground">
               <Activity aria-hidden className="size-4 text-accent" />
@@ -191,27 +191,33 @@ export const MatchAnalytics = memo(function MatchAnalytics({
               {estimate.finished ? "Final" : "Estimate only"}
             </span>
           </div>
-          <div className="mt-2.5 flex items-baseline justify-between gap-2 text-sm font-extrabold tabular-nums">
-            <span className="flex min-w-0 items-center gap-1.5 truncate text-emerald-700 dark:text-highlight">
-              <span aria-hidden className="size-2.5 shrink-0 rounded-full bg-emerald-600" />
-              <span className="truncate">{winSeries.teamAName}</span> {teamAPct}%
+          <div className="mt-2.5 grid grid-cols-1 gap-1 text-sm font-extrabold tabular-nums sm:flex sm:items-baseline sm:justify-between sm:gap-3">
+            <span className="flex min-w-0 items-center justify-between gap-2 text-emerald-700 sm:justify-start dark:text-highlight">
+              <span className="flex min-w-0 items-center gap-1.5">
+                <span aria-hidden className="size-2.5 shrink-0 rounded-full bg-emerald-600" />
+                <span className="truncate">{winSeries.teamAName}</span>
+              </span>
+              <span className="shrink-0">{teamAPct}%</span>
             </span>
-            <span className="flex min-w-0 items-center justify-end gap-1.5 truncate text-right text-sky-700 dark:text-sky-300">
-              {teamBPct}% <span className="truncate">{winSeries.teamBName}</span>
-              <span aria-hidden className="size-2.5 shrink-0 rounded-full bg-sky-600" />
+            <span className="flex min-w-0 items-center justify-between gap-2 text-sky-700 sm:flex-row-reverse sm:justify-start dark:text-sky-300">
+              <span className="flex min-w-0 items-center gap-1.5 sm:flex-row-reverse">
+                <span aria-hidden className="size-2.5 shrink-0 rounded-full bg-sky-600" />
+                <span className="truncate">{winSeries.teamBName}</span>
+              </span>
+              <span className="shrink-0">{teamBPct}%</span>
             </span>
           </div>
           <div
             data-testid="win-probability-chart"
             role="img"
             aria-label={`${winSeries.teamAName} ${teamAPct} percent, ${winSeries.teamBName} ${teamBPct} percent. ${estimate.method}`}
-            className="mt-3 h-[210px] w-full min-w-0 rounded-xl border border-border bg-background/60 p-2 sm:h-[240px] lg:h-[320px] xl:h-[360px]"
+            className="mt-3 h-[210px] w-full min-w-0 rounded-xl border border-border bg-background/60 p-1.5 sm:h-[240px] sm:p-2 lg:h-[320px] xl:h-[360px]"
           >
             <AreaChart
               responsive
               style={{ width: "100%", height: "100%" }}
               data={winSeries.points}
-              margin={{ top: 10, right: 12, left: 0, bottom: 0 }}
+              margin={{ top: 10, right: 8, left: 0, bottom: 2 }}
             >
               <defs>
                 <linearGradient id={`wp-fill-${gradientId}`} x1="0" y1="0" x2="0" y2="1">
@@ -226,13 +232,19 @@ export const MatchAnalytics = memo(function MatchAnalytics({
                 </linearGradient>
               </defs>
               <CartesianGrid strokeDasharray="3 3" opacity={0.22} />
-              <XAxis dataKey="label" tick={{ fontSize: 11 }} />
+              <XAxis
+                dataKey="label"
+                tick={{ fontSize: 10 }}
+                minTickGap={34}
+                interval="preserveStartEnd"
+                padding={{ left: 4, right: 4 }}
+              />
               <YAxis
                 domain={[0, 100]}
                 ticks={[0, 25, 50, 75, 100]}
                 tickFormatter={(value) => `${value}%`}
-                width="auto"
-                tick={{ fontSize: 11 }}
+                width={36}
+                tick={{ fontSize: 10 }}
               />
               <Tooltip
                 content={
@@ -283,7 +295,7 @@ export const MatchAnalytics = memo(function MatchAnalytics({
               : "Cumulative team score (Worm)"}
           </h3>
           <div
-            className="h-[260px] w-full min-w-0 rounded-xl border border-border bg-background/50 p-2 sm:h-[300px] lg:h-[380px] xl:h-[420px]"
+            className="h-[260px] w-full min-w-0 rounded-xl border border-border bg-background/50 p-1.5 sm:h-[300px] sm:p-2 lg:h-[380px] xl:h-[420px]"
             data-testid={chart === "manhattan" ? "manhattan-chart" : "worm-chart"}
           >
             {chart === "manhattan" ? (
@@ -291,13 +303,24 @@ export const MatchAnalytics = memo(function MatchAnalytics({
                 responsive
                 style={{ width: "100%", height: "100%" }}
                 data={series}
-                margin={{ top: 8, right: 12, left: 0, bottom: 0 }}
+                barCategoryGap="20%"
+                barGap={1}
+                margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
               >
                 <CartesianGrid strokeDasharray="3 3" opacity={0.25} />
-                <XAxis dataKey="label" tick={{ fontSize: 11 }} />
-                <YAxis allowDecimals={false} width="auto" tick={{ fontSize: 11 }} />
+                <XAxis
+                  dataKey="label"
+                  tick={{ fontSize: 10 }}
+                  minTickGap={30}
+                  interval="preserveStartEnd"
+                />
+                <YAxis allowDecimals={false} width={30} tick={{ fontSize: 10 }} />
                 <Tooltip contentStyle={tooltipStyle} />
-                <Legend wrapperStyle={{ fontSize: 12 }} />
+                <Legend
+                  itemSorter={null}
+                  iconSize={10}
+                  wrapperStyle={{ fontSize: 11, paddingTop: 6 }}
+                />
                 <Bar
                   dataKey="first"
                   name={`${firstName} (1st)`}
@@ -318,13 +341,22 @@ export const MatchAnalytics = memo(function MatchAnalytics({
                 responsive
                 style={{ width: "100%", height: "100%" }}
                 data={series}
-                margin={{ top: 8, right: 12, left: 0, bottom: 0 }}
+                margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
               >
                 <CartesianGrid strokeDasharray="3 3" opacity={0.25} />
-                <XAxis dataKey="label" tick={{ fontSize: 11 }} />
-                <YAxis allowDecimals={false} width="auto" tick={{ fontSize: 11 }} />
+                <XAxis
+                  dataKey="label"
+                  tick={{ fontSize: 10 }}
+                  minTickGap={30}
+                  interval="preserveStartEnd"
+                />
+                <YAxis allowDecimals={false} width={34} tick={{ fontSize: 10 }} />
                 <Tooltip contentStyle={tooltipStyle} />
-                <Legend wrapperStyle={{ fontSize: 12 }} />
+                <Legend
+                  itemSorter={null}
+                  iconSize={10}
+                  wrapperStyle={{ fontSize: 11, paddingTop: 6 }}
+                />
                 <Line
                   type="monotone"
                   dataKey="firstTotal"
