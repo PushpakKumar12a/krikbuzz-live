@@ -108,8 +108,108 @@ test("ask the match, live commentary upgrades, and innings summaries render with
   await ask.getByRole("button", { name: "Who is the top scorer?" }).click();
   await expect(ask).toContainText("temporarily unavailable");
   await ask.getByRole("button", { name: "Ask question" }).click();
+  await ask.getByRole("list", { name: "Answers" }).waitFor();
   await expect(ask.getByRole("list", { name: "Answers" })).toContainText(
     "Kabir Rao is the top scorer with 4 runs.",
   );
   expect(await page.evaluate(() => document.body.scrollWidth <= innerWidth)).toBe(true);
+});
+
+test("supports voice transcription with editable review, permission errors and read-aloud", async ({ page }) => {
+  let submittedQuestion = "";
+  await page.addInitScript(() => {
+    const win = window as unknown as {
+      __spoken: string[];
+      __cancelled: number;
+      __mode: "ok" | "denied";
+      SpeechRecognition: new () => unknown;
+    };
+    win.__spoken = [];
+    win.__cancelled = 0;
+    win.__mode = "ok";
+    win.SpeechRecognition = class {
+      lang = "en-US";
+      continuous = false;
+      interimResults = false;
+      maxAlternatives = 1;
+      onresult: ((e: unknown) => void) | null = null;
+      onerror: ((e: unknown) => void) | null = null;
+      onend: (() => void) | null = null;
+      start() {
+        queueMicrotask(() => {
+          if (win.__mode === "denied") {
+            this.onerror?.({ error: "not-allowed" });
+            this.onend?.();
+            return;
+          }
+          this.onresult?.({
+            resultIndex: 0,
+            results: { length: 1, 0: { isFinal: true, length: 1, 0: { transcript: "Who is top" } } },
+          });
+          this.onend?.();
+        });
+      }
+      stop() { this.onend?.(); }
+      abort() { this.onend?.(); }
+    };
+    Object.defineProperty(window, "speechSynthesis", {
+      configurable: true,
+      value: {
+        speak: (u: { text: string }) => { win.__spoken.push(u.text); },
+        cancel: () => { win.__cancelled++; },
+      },
+    });
+  });
+
+  await page.route("**/api/auth/login", route => route.fulfill({ json: { user, token: "voice-token" } }));
+  await page.route("**/api/auth/me", route => route.fulfill({ json: user }));
+  await page.route("**/api/matches", route => route.fulfill({ json: [{
+    id: "demo", home_team: "Mumbai Breakers", away_team: "Bengaluru Blaze",
+    status: "live", last_seq: 6, overs_limit: 1,
+  }] }));
+  await page.route("**/api/teams", route => route.fulfill({ json: [] }));
+  await page.route("**/api/matches/demo/scorecard?*", route => route.fulfill({ json: { teams, balls: [ball] } }));
+  await page.route("**/api/matches/demo/chat?limit=30", route =>
+    route.fulfill({ json: { messages: [], next_before: null } }));
+  await page.route("**/api/matches/demo/commentary?*", route => route.fulfill({ json: { commentary: [] } }));
+  await page.route("**/api/matches/demo/summaries?*", route =>
+    route.fulfill({ json: { match_id: "demo", cycle: 1, summaries: [] } }));
+  await page.route("**/api/matches/demo/prediction-window", route =>
+    route.fulfill({ json: { cycle: 1, innings: 2, over: 1 } }));
+  await page.route("**/api/matches/demo/predictions/me?cycle=1", route =>
+    route.fulfill({ json: { cycle: 1, points: 0, scored: 0, correct: 0, accuracy: null, predictions: [] } }));
+  await page.route("**/api/matches/demo/fan-votes/me?cycle=1", route => route.fulfill({ json: [] }));
+  await page.routeWebSocket(/\/ws\?matchId=demo&since=\d+&leaderboard=1&fans=1&commentary=1$/, socket => {
+    socket.onMessage(msg => { if (msg === "ping") socket.send(JSON.stringify({ type: "pong" })); });
+    socket.send(JSON.stringify(ball));
+  });
+  await page.route("**/api/matches/demo/ask", route => {
+    submittedQuestion = route.request().postDataJSON().question;
+    return route.fulfill({ json: { answer: "Kabir Rao leads with 4 runs." } });
+  });
+
+  await page.goto("/login?match=demo");
+  await page.getByLabel("Email address").fill(user.email);
+  await page.getByLabel("Password", { exact: true }).fill("test-password");
+  await page.getByRole("button", { name: "Log in" }).click();
+  await expect(page).toHaveURL("/matches/demo");
+
+  const ask = page.getByRole("region", { name: "Ask the match" });
+  const input = ask.getByRole("textbox", { name: "Match question" });
+  await ask.getByRole("button", { name: "Ask by voice" }).click();
+  await expect(input).toHaveValue("Who is top");
+  expect(submittedQuestion).toBe("");
+
+  await input.fill("Who is top scorer?");
+  await ask.getByRole("button", { name: "Ask question" }).click();
+  await expect.poll(() => submittedQuestion).toBe("Who is top scorer?");
+  await expect(ask.getByRole("list", { name: "Answers" })).toContainText("Kabir Rao leads with 4 runs.");
+
+  await ask.getByRole("button", { name: "Read answer aloud" }).click();
+  const spoken = await page.evaluate(() => (window as unknown as { __spoken: string[] }).__spoken);
+  expect(spoken).toEqual(["Kabir Rao leads with 4 runs."]);
+
+  await page.evaluate(() => { (window as unknown as { __mode: string }).__mode = "denied"; });
+  await ask.getByRole("button", { name: "Ask by voice" }).click();
+  await expect(ask).toContainText("Microphone permission denied");
 });
