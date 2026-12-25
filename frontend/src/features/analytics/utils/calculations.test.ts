@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { buildCard, type Snapshot } from "@/features/scorecard/scorecard";
 import type { Ball } from "@/lib/realtime/balls";
-import { buildOverSeries, buildTimeline, estimateWinProbability } from "./calculations";
+import { buildOverSeries, buildTimeline, buildWinProbabilitySeries, estimateWinProbability } from "./calculations";
 
 const teams: Snapshot["teams"] = [
   { code: "MBR", name: "Mumbai Breakers", players: [{ id: 1, name: "Kabir Rao" }, { id: 2, name: "Amar Nair" }] },
@@ -62,4 +62,19 @@ test("buildTimeline captures wickets, team milestones, turning points, and resul
   expect(timeline.some(e => e.kind === "milestone" && e.title.includes("reach 50"))).toBe(true);
   expect(timeline.some(e => e.kind === "wicket" && e.title.includes("Kabir Rao"))).toBe(true);
   expect(timeline.some(e => e.kind === "turning-point" && e.title.includes("Big over"))).toBe(true);
+});
+
+test("buildWinProbabilitySeries keeps team orientation fixed across innings", () => {
+  const balls: Ball[] = [
+    delivery(1, { over: 1, over_runs: 10, runs: 10, bat_runs: 6, over_complete: true, innings_complete: true, score: { runs: 10, wickets: 0, overs: "1.0", legal_balls: 6, target: null, current_rate: 10, required_rate: null } }),
+    delivery(2, { innings: 2, batting_team: "BLZ", striker_id: 3, non_striker_id: 4, bowler_id: 1, over: 1, over_runs: 11, runs: 11, bat_runs: 6, innings_complete: true, result: { winner: "BLZ", by_runs: 0, by_wickets: 10 }, score: { runs: 11, wickets: 0, overs: "0.1", legal_balls: 1, target: 11, current_rate: 66, required_rate: 0 } }),
+  ];
+  const card = buildCard({ teams, balls }, [], 2);
+  const wp = buildWinProbabilitySeries(card, 20)!;
+  expect(wp.teamACode).toBe("MBR");
+  expect(wp.teamBCode).toBe("BLZ");
+  expect(wp.points).toHaveLength(2);
+  expect(wp.points[0].teamAPct + wp.points[0].teamBPct).toBe(100);
+  expect(wp.points[1].teamAPct).toBe(0);
+  expect(wp.points[1].teamBPct).toBe(100);
 });

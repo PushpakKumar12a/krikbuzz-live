@@ -1,14 +1,17 @@
 "use client";
 
 import { Activity, Award, Flame, Flag, TrendingUp, Zap } from "lucide-react";
-import { memo, useMemo, useState } from "react";
+import { memo, useId, useMemo, useState } from "react";
 import {
+  Area,
+  AreaChart,
   Bar,
   BarChart,
   CartesianGrid,
   Legend,
   Line,
   LineChart,
+  ReferenceLine,
   Tooltip,
   XAxis,
   YAxis,
@@ -18,8 +21,10 @@ import { cn } from "@/lib/utils";
 import {
   buildOverSeries,
   buildTimeline,
+  buildWinProbabilitySeries,
   estimateWinProbability,
   type TimelineKind,
+  type WinProbPoint,
 } from "../utils/calculations";
 import { MatchExtras } from "./match-extras";
 
@@ -33,11 +38,63 @@ const filters: Array<{ value: "all" | TimelineKind; label: string }> = [
 const pill =
   "rounded-lg px-3 py-1.5 text-xs font-bold text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-sm";
 
+const tooltipStyle = {
+  backgroundColor: "var(--color-card)",
+  borderColor: "var(--color-border)",
+  color: "var(--color-foreground)",
+  borderRadius: 10,
+  fontSize: 12,
+};
+
 function eventIcon(kind: TimelineKind) {
   if (kind === "wicket") return Flame;
   if (kind === "milestone") return Award;
   if (kind === "turning-point") return Zap;
   return Flag;
+}
+
+function splitOffset(points: WinProbPoint[]) {
+  const max = Math.max(...points.map((p) => p.teamAPct));
+  const min = Math.min(...points.map((p) => p.teamAPct));
+  if (max <= 50) return 0;
+  if (min >= 50) return 1;
+  return (max - 50) / (max - min);
+}
+
+function WinTooltip({
+  active,
+  payload,
+  teamAName,
+  teamBName,
+}: {
+  active?: boolean;
+  payload?: Array<{ payload: WinProbPoint }>;
+  teamAName: string;
+  teamBName: string;
+}) {
+  if (!active || !payload?.length) return null;
+  const point = payload[0].payload;
+  return (
+    <div className="rounded-xl border border-border bg-card px-3 py-2 text-xs text-foreground shadow-lg">
+      <p className="font-bold">
+        {point.tooltipLabel} · {point.score}
+      </p>
+      <p className="mt-1 flex items-center justify-between gap-4 tabular-nums">
+        <span className="flex items-center gap-1.5 text-emerald-700 dark:text-highlight">
+          <span className="size-2 rounded-full bg-emerald-600" />
+          {teamAName}
+        </span>
+        <strong className="font-extrabold">{point.teamAPct}%</strong>
+      </p>
+      <p className="mt-0.5 flex items-center justify-between gap-4 tabular-nums">
+        <span className="flex items-center gap-1.5 text-sky-700 dark:text-sky-300">
+          <span className="size-2 rounded-full bg-sky-600" />
+          {teamBName}
+        </span>
+        <strong className="font-extrabold">{point.teamBPct}%</strong>
+      </p>
+    </div>
+  );
 }
 
 export const MatchAnalytics = memo(function MatchAnalytics({
@@ -49,10 +106,15 @@ export const MatchAnalytics = memo(function MatchAnalytics({
 }) {
   const [chart, setChart] = useState<"manhattan" | "worm">("manhattan");
   const [filter, setFilter] = useState<"all" | TimelineKind>("all");
+  const gradientId = useId().replace(/:/g, "");
 
   const series = useMemo(() => buildOverSeries(card), [card]);
   const estimate = useMemo(
     () => estimateWinProbability(card, oversLimit),
+    [card, oversLimit],
+  );
+  const winSeries = useMemo(
+    () => buildWinProbabilitySeries(card, oversLimit),
     [card, oversLimit],
   );
   const timeline = useMemo(() => buildTimeline(card), [card]);
@@ -76,6 +138,13 @@ export const MatchAnalytics = memo(function MatchAnalytics({
   const secondName = secondCode
     ? (card.teams.find((t) => t.code === secondCode)?.name ?? secondCode)
     : undefined;
+  const teamAPct = estimate && winSeries
+    ? estimate.battingCode === winSeries.teamACode
+      ? estimate.battingPct
+      : estimate.bowlingPct
+    : 50;
+  const teamBPct = 100 - teamAPct;
+  const offset = winSeries ? splitOffset(winSeries.points) : 0.5;
 
   return (
     <section
@@ -111,8 +180,8 @@ export const MatchAnalytics = memo(function MatchAnalytics({
         </div>
       </div>
 
-      {estimate && (
-        <div className="mt-4 rounded-xl border border-border bg-muted/40 p-3.5">
+      {estimate && winSeries && (
+        <div className="mt-4 rounded-xl border border-border bg-muted/40 p-3.5 sm:p-4">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold">
             <span className="flex items-center gap-1.5 text-foreground">
               <Activity aria-hidden className="size-4 text-accent" />
@@ -123,29 +192,85 @@ export const MatchAnalytics = memo(function MatchAnalytics({
             </span>
           </div>
           <div className="mt-2.5 flex items-baseline justify-between gap-2 text-sm font-extrabold tabular-nums">
-            <span className="truncate text-emerald-700 dark:text-highlight">
-              {estimate.battingName} {estimate.battingPct}%
+            <span className="flex min-w-0 items-center gap-1.5 truncate text-emerald-700 dark:text-highlight">
+              <span aria-hidden className="size-2.5 shrink-0 rounded-full bg-emerald-600" />
+              <span className="truncate">{winSeries.teamAName}</span> {teamAPct}%
             </span>
-            <span className="truncate text-right text-sky-700 dark:text-sky-300">
-              {estimate.bowlingPct}% {estimate.bowlingName}
+            <span className="flex min-w-0 items-center justify-end gap-1.5 truncate text-right text-sky-700 dark:text-sky-300">
+              {teamBPct}% <span className="truncate">{winSeries.teamBName}</span>
+              <span aria-hidden className="size-2.5 shrink-0 rounded-full bg-sky-600" />
             </span>
           </div>
           <div
+            data-testid="win-probability-chart"
             role="img"
-            aria-label={`${estimate.battingName} ${estimate.battingPct} percent, ${estimate.bowlingName} ${estimate.bowlingPct} percent. ${estimate.method}`}
-            className="mt-1.5 flex h-2.5 w-full overflow-hidden rounded-full bg-sky-500/25"
+            aria-label={`${winSeries.teamAName} ${teamAPct} percent, ${winSeries.teamBName} ${teamBPct} percent. ${estimate.method}`}
+            className="mt-3 h-[210px] w-full min-w-0 rounded-xl border border-border bg-background/60 p-2 sm:h-[240px] lg:h-[320px] xl:h-[360px]"
           >
-            <div
-              className="h-full bg-emerald-600 motion-safe:transition-[width]"
-              style={{ width: estimate.battingPct + "%" }}
-            />
-            <div
-              className="h-full bg-sky-600 motion-safe:transition-[width]"
-              style={{ width: estimate.bowlingPct + "%" }}
-            />
+            <AreaChart
+              responsive
+              style={{ width: "100%", height: "100%" }}
+              data={winSeries.points}
+              margin={{ top: 10, right: 12, left: 0, bottom: 0 }}
+            >
+              <defs>
+                <linearGradient id={`wp-fill-${gradientId}`} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset={0} stopColor="#059669" stopOpacity={0.38} />
+                  <stop offset={offset} stopColor="#059669" stopOpacity={0.08} />
+                  <stop offset={offset} stopColor="#0284c7" stopOpacity={0.08} />
+                  <stop offset={1} stopColor="#0284c7" stopOpacity={0.38} />
+                </linearGradient>
+                <linearGradient id={`wp-stroke-${gradientId}`} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset={offset} stopColor="#059669" stopOpacity={1} />
+                  <stop offset={offset} stopColor="#0284c7" stopOpacity={1} />
+                </linearGradient>
+              </defs>
+              <CartesianGrid strokeDasharray="3 3" opacity={0.22} />
+              <XAxis dataKey="label" tick={{ fontSize: 11 }} />
+              <YAxis
+                domain={[0, 100]}
+                ticks={[0, 25, 50, 75, 100]}
+                tickFormatter={(value) => `${value}%`}
+                width="auto"
+                tick={{ fontSize: 11 }}
+              />
+              <Tooltip
+                content={
+                  <WinTooltip
+                    teamAName={winSeries.teamAName}
+                    teamBName={winSeries.teamBName}
+                  />
+                }
+              />
+              <ReferenceLine
+                y={50}
+                stroke="currentColor"
+                strokeDasharray="4 4"
+                strokeOpacity={0.45}
+                label={{
+                  value: "50%",
+                  position: "insideTopRight",
+                  fontSize: 10,
+                  fill: "var(--color-muted-foreground)",
+                }}
+              />
+              <Area
+                type="monotone"
+                dataKey="teamAPct"
+                name={`${winSeries.teamAName} win %`}
+                baseValue={50}
+                stroke={`url(#wp-stroke-${gradientId})`}
+                strokeWidth={2.5}
+                fill={`url(#wp-fill-${gradientId})`}
+                dot={winSeries.points.length <= 12 ? { r: 3 } : false}
+                activeDot={{ r: 5 }}
+                isAnimationActive={false}
+              />
+            </AreaChart>
           </div>
-          <p className="mt-1.5 text-[11px] text-muted-foreground">
-            {estimate.method}
+          <p className="mt-2 text-[11px] text-muted-foreground">
+            {estimate.method} Above 50% favors {winSeries.teamAName}; below 50% favors{" "}
+            {winSeries.teamBName}.
           </p>
         </div>
       )}
@@ -158,7 +283,7 @@ export const MatchAnalytics = memo(function MatchAnalytics({
               : "Cumulative team score (Worm)"}
           </h3>
           <div
-            className="h-[250px] w-full min-w-0 rounded-xl border border-border bg-background/50 p-2"
+            className="h-[260px] w-full min-w-0 rounded-xl border border-border bg-background/50 p-2 sm:h-[300px] lg:h-[380px] xl:h-[420px]"
             data-testid={chart === "manhattan" ? "manhattan-chart" : "worm-chart"}
           >
             {chart === "manhattan" ? (
@@ -171,12 +296,7 @@ export const MatchAnalytics = memo(function MatchAnalytics({
                 <CartesianGrid strokeDasharray="3 3" opacity={0.25} />
                 <XAxis dataKey="label" tick={{ fontSize: 11 }} />
                 <YAxis allowDecimals={false} width="auto" tick={{ fontSize: 11 }} />
-                <Tooltip
-                  contentStyle={{
-                    borderRadius: 10,
-                    fontSize: 12,
-                  }}
-                />
+                <Tooltip contentStyle={tooltipStyle} />
                 <Legend wrapperStyle={{ fontSize: 12 }} />
                 <Bar
                   dataKey="first"
@@ -203,12 +323,7 @@ export const MatchAnalytics = memo(function MatchAnalytics({
                 <CartesianGrid strokeDasharray="3 3" opacity={0.25} />
                 <XAxis dataKey="label" tick={{ fontSize: 11 }} />
                 <YAxis allowDecimals={false} width="auto" tick={{ fontSize: 11 }} />
-                <Tooltip
-                  contentStyle={{
-                    borderRadius: 10,
-                    fontSize: 12,
-                  }}
-                />
+                <Tooltip contentStyle={tooltipStyle} />
                 <Legend wrapperStyle={{ fontSize: 12 }} />
                 <Line
                   type="monotone"
@@ -260,7 +375,7 @@ export const MatchAnalytics = memo(function MatchAnalytics({
           </div>
           <ol
             aria-label="Key match moments"
-            className="max-h-[250px] space-y-2 overflow-y-auto rounded-xl border border-border bg-background/50 p-3"
+            className="max-h-[260px] space-y-2 overflow-y-auto rounded-xl border border-border bg-background/50 p-3 sm:max-h-[300px] lg:max-h-[380px] xl:max-h-[420px]"
           >
             {visible.length ? (
               visible.map((event) => {

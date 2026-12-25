@@ -79,11 +79,16 @@ test("team vote stays in Fan votes while chat reactions burst floating emoji bub
   await expect(home).toContainText("33%");
   expect(votes).toEqual([{ cycle: 3, choice: "home" }]);
 
-  const fire = room.getByRole("button", { name: "React with Fire" });
-  await fire.click();
-  const bubbles = room.locator('[data-reaction-bubble="🔥"]');
-  await expect(bubbles).toHaveCount(6);
-  await expect(bubbles).toHaveCount(0, { timeout: 4000 });
+  await room.getByRole("button", { name: "Open reactions" }).click();
+  const picker = room.getByRole("group", { name: "Emoji reactions" });
+  await expect(picker).toBeVisible();
+  await picker.getByRole("button", { name: "React with Fire" }).click();
+  const bubbles = page.getByTestId("reaction-bubbles");
+  await expect(bubbles).toHaveCSS("z-index", "50");
+  await expect(bubbles.locator('[data-reaction-bubble="🔥"]')).toHaveCount(7);
+  await expect(bubbles).toHaveCount(0, { timeout: 6000 });
+  await page.keyboard.press("Escape");
+  await expect(picker).toHaveCount(0);
 
   deliver({ ...ball, over: 3, seq: 8 });
   deliver({ ...tally, over: 3 });

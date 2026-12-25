@@ -1,4 +1,5 @@
 import type { Scorecard } from "@/features/scorecard/scorecard";
+import type { Ball } from "@/lib/realtime/balls";
 
 export interface OverPoint {
   over: number;
@@ -20,6 +21,24 @@ export interface WinEstimate {
   bowlingPct: number;
   method: string;
   finished: boolean;
+}
+
+export interface WinProbPoint {
+  label: string;
+  tooltipLabel: string;
+  innings: number;
+  over: number;
+  score: string;
+  teamAPct: number;
+  teamBPct: number;
+}
+
+export interface WinProbSeries {
+  teamACode: string;
+  teamBCode: string;
+  teamAName: string;
+  teamBName: string;
+  points: WinProbPoint[];
 }
 
 export type TimelineKind = "wicket" | "milestone" | "turning-point" | "result";
@@ -69,34 +88,16 @@ export function buildOverSeries(card: Scorecard): OverPoint[] {
   return [...map.values()].sort((a, b) => a.over - b.over);
 }
 
-/**
- * Simple, documented logistic heuristic using run rate, balls remaining and wickets in hand.
- * Always presented explicitly as an estimate — not a statistical forecast or guarantee.
- */
-export function estimateWinProbability(card: Scorecard, oversLimit: number): WinEstimate | null {
-  const active = card.innings.at(-1);
-  const last = active?.deliveries.at(-1);
-  if (!active || !last) return null;
-
-  const battingCode = last.batting_team;
-  const bowlingCode = card.teams.find(t => t.code !== battingCode)?.code ?? battingCode;
-  const battingName = teamName(card, battingCode);
-  const bowlingName = teamName(card, bowlingCode);
-
+function computeBattingWinPct(
+  last: Ball,
+  oversLimit: number,
+): { battingPct: number; method: string; finished: boolean } {
   if (last.result) {
     if (!last.result.winner) {
-      return {
-        battingCode, bowlingCode, battingName, bowlingName,
-        battingPct: 50, bowlingPct: 50,
-        method: "Final result (tie).",
-        finished: true,
-      };
+      return { battingPct: 50, method: "Final result (tie).", finished: true };
     }
-    const battingWon = last.result.winner === battingCode;
     return {
-      battingCode, bowlingCode, battingName, bowlingName,
-      battingPct: battingWon ? 100 : 0,
-      bowlingPct: battingWon ? 0 : 100,
+      battingPct: last.result.winner === last.batting_team ? 100 : 0,
       method: "Final result.",
       finished: true,
     };
@@ -127,7 +128,28 @@ export function estimateWinProbability(card: Scorecard, oversLimit: number): Win
   }
 
   const raw = 100 / (1 + Math.exp(-z));
-  const battingPct = Math.round(Math.min(95, Math.max(5, raw)));
+  return {
+    battingPct: Math.round(Math.min(95, Math.max(5, raw))),
+    method,
+    finished: false,
+  };
+}
+
+/**
+ * Simple, documented logistic heuristic using run rate, balls remaining and wickets in hand.
+ * Always presented explicitly as an estimate — not a statistical forecast or guarantee.
+ */
+export function estimateWinProbability(card: Scorecard, oversLimit: number): WinEstimate | null {
+  const active = card.innings.at(-1);
+  const last = active?.deliveries.at(-1);
+  if (!active || !last) return null;
+
+  const battingCode = last.batting_team;
+  const bowlingCode = card.teams.find(t => t.code !== battingCode)?.code ?? battingCode;
+  const battingName = teamName(card, battingCode);
+  const bowlingName = teamName(card, bowlingCode);
+  const { battingPct, method, finished } = computeBattingWinPct(last, oversLimit);
+
   return {
     battingCode,
     bowlingCode,
@@ -136,8 +158,48 @@ export function estimateWinProbability(card: Scorecard, oversLimit: number): Win
     battingPct,
     bowlingPct: 100 - battingPct,
     method,
-    finished: false,
+    finished,
   };
+}
+
+export function buildWinProbabilitySeries(
+  card: Scorecard,
+  oversLimit: number,
+): WinProbSeries | null {
+  const firstInnings = card.innings[0];
+  if (!firstInnings?.deliveries.length) return null;
+
+  const teamACode = firstInnings.team;
+  const teamBCode = card.teams.find(t => t.code !== teamACode)?.code ?? teamACode;
+  const teamAName = teamName(card, teamACode);
+  const teamBName = teamName(card, teamBCode);
+  const points: WinProbPoint[] = [];
+
+  card.innings.forEach((inn, idx) => {
+    const inningsNo = idx + 1;
+    const perOver = new Map<number, Ball>();
+    for (const ball of inn.deliveries) {
+      perOver.set(ball.over, ball);
+    }
+    const overs = [...perOver.keys()].sort((a, b) => a - b);
+    for (const over of overs) {
+      const ball = perOver.get(over)!;
+      const { battingPct } = computeBattingWinPct(ball, oversLimit);
+      const teamAPct = ball.batting_team === teamACode ? battingPct : 100 - battingPct;
+      points.push({
+        label: inningsNo === 1 ? `1·${over}` : `2·${over}`,
+        tooltipLabel: `${inningsNo === 1 ? "1st" : "2nd"} innings · Over ${over}`,
+        innings: inningsNo,
+        over,
+        score: `${ball.score.runs}/${ball.score.wickets}`,
+        teamAPct,
+        teamBPct: 100 - teamAPct,
+      });
+    }
+  });
+
+  if (!points.length) return null;
+  return { teamACode, teamBCode, teamAName, teamBName, points };
 }
 
 export function buildTimeline(card: Scorecard): TimelineEvent[] {

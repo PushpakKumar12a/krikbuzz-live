@@ -62,6 +62,7 @@ test("dashboard and scorecard update from the same delivery stream", async ({ pa
   await expect(feed.getByRole("listitem").first()).toContainText("Wide");
   const analytics = page.getByRole("region", { name: "Match analytics" });
   await expect(analytics).toContainText("Estimate only");
+  await expect(analytics.getByTestId("win-probability-chart")).toBeVisible();
   await expect(analytics.getByTestId("manhattan-chart")).toBeVisible();
   await analytics.getByRole("button", { name: "Worm" }).click();
   await expect(analytics.getByTestId("worm-chart")).toBeVisible();
