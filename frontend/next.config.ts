@@ -2,6 +2,7 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   devIndicators: false,
+  images: { unoptimized: true },
   async rewrites() {
     // Standalone Next dev mirrors the same-origin routing Vercel provides in production.
     if (process.env.NODE_ENV !== "development") return [];
