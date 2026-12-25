@@ -24,6 +24,7 @@ from app.modules.fan_votes.router import router as votes_router
 from app.modules.leaderboard.router import router as leaderboard_router
 from app.modules.matches.ask_router import router as ask_router
 from app.modules.matches.router import router as matches_router
+from app.modules.notifications.router import router as notifications_router
 from app.modules.predictions.router import router as predictions_router
 from app.modules.teams.router import router as teams_router
 from app.realtime.match_rooms import MatchHub
@@ -79,12 +80,18 @@ def create_app() -> FastAPI:
     app = FastAPI(title="Krikbuzz Live", version="0.1.0", lifespan=lifespan)
     app.state.frontend_origins = settings.cors_origins
     app.state.simulator_secret = settings.simulator_secret
+    app.state.vapid_public_key = (
+        settings.vapid_public_key
+        if settings.vapid_public_key and settings.vapid_private_key and settings.vapid_subject
+        else None
+    )
     app.include_router(matches_router)
     app.include_router(ask_router)
     app.include_router(predictions_router)
     app.include_router(leaderboard_router)
     app.include_router(chat_router)
     app.include_router(commentary_router)
+    app.include_router(notifications_router)
     app.include_router(votes_router)
     app.include_router(teams_router)
     app.include_router(auth_router)

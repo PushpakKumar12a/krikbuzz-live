@@ -10,6 +10,7 @@ dependencies = [
     "httpx>=0.28,<1",
     "pydantic-settings>=2.7,<3",
     "python-socketio>=5.16,<6",
+    "pywebpush>=2.0,<3",
     "redis>=8.2.1",
     "sqlalchemy[asyncio]>=2.0,<2.1",
 ]

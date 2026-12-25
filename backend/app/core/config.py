@@ -25,6 +25,18 @@ class Settings(BaseSettings):
     ai_model: str | None = None
     ai_timeout_seconds: float = Field(default=6.0, gt=0, le=30)
     ai_max_retries: int = Field(default=1, ge=0, le=3)
+    vapid_public_key: str | None = None
+    vapid_private_key: SecretStr | None = None
+    vapid_subject: str | None = None
+
+    @field_validator("vapid_subject")
+    @classmethod
+    def validate_vapid_subject(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        if not (value.startswith("mailto:") and "@" in value) and not value.startswith("https://"):
+            raise ValueError("Use a mailto: email or https:// URL for VAPID_SUBJECT")
+        return value
 
     @field_validator("simulator_secret")
     @classmethod

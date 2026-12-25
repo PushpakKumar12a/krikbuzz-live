@@ -12,6 +12,11 @@ from app.modules.chat.models import ChatMessage, ChatRoom  # noqa: F401
 from app.modules.commentary.models import BallCommentary, InningsSummary  # noqa: F401
 from app.modules.fan_votes.models import FanVote  # noqa: F401
 from app.modules.matches.models import Match  # noqa: F401
+from app.modules.notifications.models import (  # noqa: F401
+    PushDelivery,
+    PushPreference,
+    PushSubscription,
+)
 from app.modules.players.models import Player  # noqa: F401
 from app.modules.predictions.models import Prediction  # noqa: F401
 from app.modules.scoring.models import Ball  # noqa: F401

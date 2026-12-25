@@ -160,3 +160,61 @@ self.addEventListener("fetch", event => {
     );
   }
 });
+
+function safeNotificationPath(rawUrl) {
+  if (typeof rawUrl !== "string" || !rawUrl.startsWith("/") || rawUrl.startsWith("//")) {
+    return "/matches/demo";
+  }
+  return rawUrl;
+}
+
+self.addEventListener("push", event => {
+  let payload = {
+    title: "Krikbuzz Live wicket alert",
+    body: "A wicket just fell. Tap to open the live match.",
+    url: "/matches/demo",
+    tag: "wicket-alert",
+  };
+  if (event.data) {
+    try {
+      const parsed = event.data.json();
+      if (parsed && typeof parsed === "object") {
+        payload = {
+          title: typeof parsed.title === "string" && parsed.title ? parsed.title : payload.title,
+          body: typeof parsed.body === "string" && parsed.body ? parsed.body : payload.body,
+          url: safeNotificationPath(parsed.url),
+          tag: typeof parsed.tag === "string" && parsed.tag ? parsed.tag : payload.tag,
+        };
+      }
+    } catch {
+      const text = event.data.text();
+      if (text) payload.body = text.slice(0, 200);
+    }
+  }
+  event.waitUntil(
+    self.registration.showNotification(payload.title, {
+      body: payload.body,
+      icon: "/icons/icon-192.png",
+      badge: "/icons/icon-192.png",
+      tag: payload.tag,
+      renotify: false,
+      data: { url: payload.url },
+    }),
+  );
+});
+
+self.addEventListener("notificationclick", event => {
+  event.notification.close();
+  const targetPath = safeNotificationPath(event.notification.data && event.notification.data.url);
+  const targetUrl = new URL(targetPath, self.location.origin).href;
+  event.waitUntil(
+    self.clients.matchAll({ type: "window", includeUncontrolled: true }).then(clientList => {
+      for (const client of clientList) {
+        if (client.url.startsWith(self.location.origin) && "focus" in client) {
+          return client.navigate(targetUrl).then(() => client.focus()).catch(() => client.focus());
+        }
+      }
+      return self.clients.openWindow(targetUrl);
+    }),
+  );
+});

@@ -7,6 +7,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from app.modules.commentary.repository import enqueue_ball
 from app.modules.commentary.summary_repository import enqueue_summary
 from app.modules.matches.models import Match
+from app.modules.notifications.repository import enqueue_wicket_push
 from app.modules.players.models import Player
 from app.modules.predictions.domain import Window
 from app.modules.predictions.repository import settle_predictions
@@ -89,6 +90,8 @@ async def tick(session: AsyncSession, match_id: str) -> Tick:
         # Flush the delivery first so commentary and settlement FKs can reference it.
         await session.flush()
         await enqueue_ball(session, match_id, state.seq)
+        if details.get("wicket"):
+            await enqueue_wicket_push(session, match_id, state.seq)
         over = state.score.last_over
         if over.complete or state.score.complete:
             await settle_predictions(
