@@ -1,6 +1,7 @@
+import { commentaryItem } from "@/features/commentary/data";
 import { standings } from "@/features/leaderboard/data";
 import { tally } from "@/features/fan-polls/votes";
-import { applyBall, loadFanVotes, loadStandings, setFeedStatus, watchMatch, type FeedStatus } from "@/stores/realtime.slice";
+import { applyBall, loadCommentary, loadFanVotes, loadStandings, setFeedStatus, watchMatch, type FeedStatus } from "@/stores/realtime.slice";
 import type { AppStore } from "@/stores/store";
 import { frame, historySince, OrderedFeed } from "./balls";
 
@@ -68,7 +69,7 @@ export function watchFeed(store: AppStore, id: string, lastSeq: number, leaderbo
     const feed = new OrderedFeed(id, cursor(), ball => store.dispatch(applyBall(ball)));
     let socket: WebSocket;
     try {
-      socket = new WebSocket(socketUrl(apiOrigin, id, feed.since, leaderboard) + (leaderboard ? "&fans=1" : ""));
+      socket = new WebSocket(socketUrl(apiOrigin, id, feed.since, leaderboard) + (leaderboard ? "&fans=1&commentary=1" : ""));
     } catch {
       reconnect();
       return;
@@ -135,6 +136,12 @@ export function watchFeed(store: AppStore, id: string, lastSeq: number, leaderbo
       if (!current()) return;
       try {
         const raw = JSON.parse(message.data);
+        if (raw?.type === "commentary") {
+          if (!leaderboard || raw.match_id !== id || raw.version !== 1) return;
+          const parsed = commentaryItem.safeParse(raw);
+          if (parsed.success) store.dispatch(loadCommentary([parsed.data]));
+          return;
+        }
         if (raw?.type === "fans") {
           if (!leaderboard || raw.match_id !== id || raw.version !== 1) return;
           const totals = tally.safeParse(raw);

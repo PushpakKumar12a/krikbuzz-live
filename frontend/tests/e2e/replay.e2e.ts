@@ -26,7 +26,7 @@ async function open(page: Page) {
   await page.route("**/api/teams", route => route.fulfill({ json: [] }));
   await page.route("**/api/matches/demo/scorecard?*", route => route.fulfill({ status: 503 }));
   const sockets: WebSocketRoute[] = [];
-  await page.routeWebSocket(/\/ws\?matchId=demo&since=\d+&leaderboard=1&fans=1$/, socket => {
+  await page.routeWebSocket(/\/ws\?matchId=demo&since=\d+&leaderboard=1&fans=1&commentary=1$/, socket => {
     sockets.push(socket);
     socket.onMessage(message => {
       if (message === "ping") socket.send(JSON.stringify({ type: "pong" }));

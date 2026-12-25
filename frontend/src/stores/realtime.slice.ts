@@ -1,6 +1,7 @@
 import { createSlice, type PayloadAction } from "@reduxjs/toolkit";
 import type { Ball } from "@/lib/realtime/balls";
 import type { Standings } from "@/features/leaderboard/data";
+import { mergeCommentary, type CommentaryItem } from "@/features/commentary/data";
 import { comparePosition, type Tally } from "@/features/fan-polls/votes";
 import { appendDelivery, buildCard, type Scorecard, type Snapshot } from "@/features/scorecard/scorecard";
 
@@ -14,12 +15,13 @@ interface RealtimeState {
   pending: Ball[];
   standings: Standings | null;
   fans?: Tally | null;
+  commentary: Record<number, CommentaryItem>;
   settled: number;
 }
 
 const initialState: RealtimeState = {
   matchId: null, status: "connecting", latest: null, card: null, pending: [],
-  standings: null, settled: 0,
+  standings: null, commentary: {}, settled: 0,
 };
 
 const realtime = createSlice({
@@ -39,6 +41,11 @@ const realtime = createSlice({
           (state.latest && comparePosition(payload, state.latest) < 0) ||
           (state.fans && comparePosition(payload, state.fans) < 0))) return;
       state.fans = payload;
+    },
+    loadCommentary(state, { payload }: PayloadAction<CommentaryItem[]>) {
+      const relevant = payload.filter(item => item.match_id === state.matchId);
+      if (!relevant.length) return;
+      state.commentary = mergeCommentary(state.commentary, relevant);
     },
     loadStandings(state, { payload }: PayloadAction<Standings>) {
       if (payload.match_id !== state.matchId || payload.cycle < (state.latest?.cycle ?? 1)) return;
@@ -70,5 +77,13 @@ const realtime = createSlice({
   },
 });
 
-export const { watchMatch, setFeedStatus, applyBall, loadCard, loadStandings, loadFanVotes } = realtime.actions;
+export const {
+  watchMatch,
+  setFeedStatus,
+  applyBall,
+  loadCard,
+  loadStandings,
+  loadFanVotes,
+  loadCommentary,
+} = realtime.actions;
 export default realtime.reducer;

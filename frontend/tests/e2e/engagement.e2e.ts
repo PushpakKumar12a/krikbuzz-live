@@ -33,7 +33,7 @@ async function openMatch(page: Page) {
     socket.onMessage(() => socket.send(JSON.stringify({ type: "pong" })));
   });
   await page.route("**/api/matches/demo/fan-votes/me?cycle=3", route => route.fulfill({ json: [] }));
-  await page.routeWebSocket(/\/ws\?matchId=demo&since=\d+&leaderboard=1&fans=1$/, socket => {
+  await page.routeWebSocket(/\/ws\?matchId=demo&since=\d+&leaderboard=1&fans=1&commentary=1$/, socket => {
     scores = socket;
     socket.onMessage(() => socket.send(JSON.stringify({ type: "pong" })));
     if (socket.url().includes("since=6&")) socket.send(JSON.stringify(ball));

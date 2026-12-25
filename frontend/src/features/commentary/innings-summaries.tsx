@@ -45,7 +45,37 @@ export function InningsSummaries({
   });
 
   const summaries = query.data?.summaries ?? [];
-  if (!summaries.length) return null;
+  if (!summaries.length) {
+    if (!inningsComplete) return null;
+    if (query.isError) {
+      return (
+        <section
+          aria-label="Innings summaries"
+          role="status"
+          className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-[18px] border border-border bg-card px-4 py-3 text-sm text-muted-foreground"
+        >
+          <span>Innings summary unavailable right now.</span>
+          <button
+            type="button"
+            className="font-bold text-accent underline"
+            onClick={() => query.refetch()}
+          >
+            Retry summary
+          </button>
+        </section>
+      );
+    }
+    return (
+      <section
+        aria-label="Innings summaries"
+        role="status"
+        className="mt-4 flex items-center gap-2 rounded-[18px] border border-border bg-card px-4 py-3 text-sm text-muted-foreground"
+      >
+        <Sparkles aria-hidden className="size-4 text-accent" />
+        Generating 3 grounded innings highlights…
+      </section>
+    );
+  }
 
   return (
     <section

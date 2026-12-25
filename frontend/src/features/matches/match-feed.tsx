@@ -3,6 +3,8 @@
 import { Radio, RefreshCw, WifiOff } from "lucide-react";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
+import { MatchAnalytics } from "@/features/analytics/components/match-analytics";
+import { AskPanel } from "@/features/ask-match/ask-panel";
 import { FanChat } from "@/features/chat/fan-chat";
 import { InningsSummaries } from "@/features/commentary/innings-summaries";
 import { FanBar } from "@/features/fan-polls/fan-bar";
@@ -75,7 +77,7 @@ function Board({ match, ball, card }: { match: Match; ball: Ball; card?: Scoreca
   </>;
 }
 
-function InningsView({ card }: { card: Scorecard }) {
+function InningsView({ matchId, card }: { matchId: string; card: Scorecard }) {
   const [first, setFirst] = useState(false);
   const [showBalls, setShowBalls] = useState(false);
   const index = first ? 0 : card.innings.length - 1;
@@ -106,7 +108,7 @@ function InningsView({ card }: { card: Scorecard }) {
       </section>
       <section className={cn("min-w-0 lg:block", !showBalls && "hidden")}>
         <h2 className="mb-4 hidden text-xl font-bold tracking-tight lg:block">Ball by ball</h2>
-        <Deliveries key={index} side={side} card={card} />
+        <Deliveries key={index} matchId={matchId} side={side} card={card} />
       </section>
     </div>
   </div>;
@@ -135,7 +137,11 @@ export function MatchFeed({ match }: { match: Match }) {
         <MatchNotice>Waiting for the next prediction window…</MatchNotice>}
       <FanChat id={match.id} />
     </div>
-    {card && ball ? <InningsView key={ball.cycle} card={card} /> :
+    {ball && <AskPanel id={match.id} />}
+    {card && ball ? <>
+      <InningsView key={ball.cycle} matchId={match.id} card={card} />
+      <MatchAnalytics key={"analytics-" + ball.cycle} card={card} oversLimit={match.overs_limit} />
+    </> :
       <div className="mt-5"><MatchNotice>{error ? <>
         Scorecard unavailable.
         <Button variant="outline" onClick={() => retry()}>Retry scorecard</Button>

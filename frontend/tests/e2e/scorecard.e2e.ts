@@ -20,6 +20,10 @@ test.beforeEach(async ({ page }) => {
   await page.route("**/api/matches/demo/chat?limit=30", route =>
     route.fulfill({ json: { messages: [], next_before: null } }));
   await page.routeWebSocket(/feed=chat$/, socket => socket.onMessage(() => {}));
+  await page.route("**/api/matches/demo/commentary?*", route =>
+    route.fulfill({ json: { commentary: [] } }));
+  await page.route("**/api/matches/demo/summaries?*", route =>
+    route.fulfill({ json: { match_id: "demo", cycle: 1, summaries: [] } }));
   await page.route("**/api/matches/demo/prediction-window", route =>
     route.fulfill({ json: { cycle: 1, innings: 1, over: 2 } }));
 });
@@ -33,7 +37,7 @@ test("dashboard and scorecard update from the same delivery stream", async ({ pa
     snapshots++;
     return route.fulfill({ json: { teams, balls: [first, second] } });
   });
-  await page.routeWebSocket(/\/ws\?matchId=demo&since=\d+(&leaderboard=1&fans=1)?$/, socket => {
+  await page.routeWebSocket(/\/ws\?matchId=demo&since=\d+(&leaderboard=1&fans=1&commentary=1)?$/, socket => {
     stream = socket;
     socket.onMessage(msg => { if (msg === "ping") socket.send(JSON.stringify({ type: "pong" })); });
     if (socket.url().endsWith("since=1")) socket.send(JSON.stringify(second));
@@ -56,6 +60,15 @@ test("dashboard and scorecard update from the same delivery stream", async ({ pa
   const feed = page.getByRole("list", { name: "Ball-by-ball feed" });
   await expect(feed.getByRole("listitem")).toHaveCount(3);
   await expect(feed.getByRole("listitem").first()).toContainText("Wide");
+  const analytics = page.getByRole("region", { name: "Match analytics" });
+  await expect(analytics).toContainText("Estimate only");
+  await expect(analytics.getByTestId("manhattan-chart")).toBeVisible();
+  await analytics.getByRole("button", { name: "Worm" }).click();
+  await expect(analytics.getByTestId("worm-chart")).toBeVisible();
+  await analytics.getByRole("button", { name: "Wickets" }).click();
+  await expect(analytics.getByRole("list", { name: "Key match moments" })).toContainText(
+    "No moments in this category yet.",
+  );
   expect(snapshots).toBe(1);
   expect(await page.evaluate(() => document.body.scrollWidth <= innerWidth)).toBe(true);
 });
@@ -85,7 +98,7 @@ test("live ranks, private picks and logout share the match centre", async ({ pag
     } });
   });
   await page.route("**/api/matches/demo/fan-votes/me?cycle=1", route => route.fulfill({ json: [] }));
-  await page.routeWebSocket(/\/ws\?matchId=demo&since=\d+(&leaderboard=1&fans=1)?$/, socket => {
+  await page.routeWebSocket(/\/ws\?matchId=demo&since=\d+(&leaderboard=1&fans=1&commentary=1)?$/, socket => {
     if (socket.url().includes("leaderboard=1")) stream = socket;
     if (socket.url().includes("since=1")) socket.send(JSON.stringify(second));
   });

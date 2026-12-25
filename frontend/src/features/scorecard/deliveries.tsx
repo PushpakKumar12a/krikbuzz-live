@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { useCommentary } from "@/features/commentary/use-commentary";
 import type { Ball } from "@/lib/realtime/balls";
 import { cn } from "@/lib/utils";
 import { outcome, type Innings, type Scorecard } from "./scorecard";
@@ -32,23 +33,62 @@ function description(ball: Ball, names: Scorecard["names"]) {
   return parts.join(" · ");
 }
 
-export function Deliveries({ side, card }: { side: Innings; card: Scorecard }) {
+export function Deliveries({
+  matchId,
+  side,
+  card,
+}: {
+  matchId: string;
+  side: Innings;
+  card: Scorecard;
+}) {
   const [count, setCount] = useState(12);
+  const firstSeq = side.deliveries[0]?.seq;
+  const { commentary, isLoading, isError, retry } = useCommentary(matchId, firstSeq);
   const events = side.deliveries.slice(-count).reverse();
   return <Card className="gap-0 rounded-2xl border border-border py-0 ring-0">
+    {(isLoading || isError) && (
+      <div
+        role="status"
+        className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/40 px-4 py-2 text-xs text-muted-foreground"
+      >
+        <span>{isError ? "AI commentary unavailable right now." : "Loading commentary…"}</span>
+        {isError && (
+          <button type="button" className="font-bold text-accent underline" onClick={() => retry()}>
+            Retry
+          </button>
+        )}
+      </div>
+    )}
     <ol aria-label="Ball-by-ball feed" className="divide-y divide-border">
       {events.map(ball => {
         const previous = ball.score.legal_balls - Number(ball.legal);
-        return <li key={ball.seq} className="flex items-center gap-3 px-3 py-3.5 sm:px-5">
-          <span className="w-7 shrink-0 text-xs font-bold text-muted-foreground tabular-nums">
+        const line = commentary[ball.seq];
+        return <li key={ball.seq} className="flex items-start gap-3 px-3 py-3.5 sm:px-5">
+          <span className="mt-1.5 w-7 shrink-0 text-xs font-bold text-muted-foreground tabular-nums">
             {ball.over - 1}.{previous % 6 + 1}
           </span>
           <BallMark ball={ball} />
           <div className="min-w-0 grow">
             <p className="text-[13px] font-semibold">{card.names[ball.bowler_id]} to {card.names[ball.striker_id]}</p>
             <p className="mt-0.5 text-xs text-muted-foreground">{description(ball, card.names)}</p>
+            {line && (
+              <p className="mt-1 flex flex-wrap items-baseline gap-1.5 text-xs leading-snug text-foreground">
+                <span
+                  className={cn(
+                    "shrink-0 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide",
+                    line.source === "ai"
+                      ? "bg-emerald-100 text-emerald-900 dark:bg-emerald-950 dark:text-highlight"
+                      : "bg-muted text-muted-foreground",
+                  )}
+                >
+                  {line.source === "ai" ? "AI" : "Fallback"}
+                </span>
+                <span className="wrap-anywhere">{line.text}</span>
+              </p>
+            )}
           </div>
-          <span className="shrink-0 text-xs font-bold tabular-nums">{ball.score.runs}/{ball.score.wickets}</span>
+          <span className="mt-1.5 shrink-0 text-xs font-bold tabular-nums">{ball.score.runs}/{ball.score.wickets}</span>
         </li>;
       })}
     </ol>
