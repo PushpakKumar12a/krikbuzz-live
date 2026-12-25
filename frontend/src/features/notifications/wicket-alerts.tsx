@@ -139,7 +139,7 @@ export function WicketAlerts({ matchId }: { matchId: string }) {
   return (
     <section
       aria-label="Wicket notifications"
-      className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-border bg-card px-4 py-3 text-sm"
+      className="flex flex-wrap items-center justify-between gap-3 rounded-[18px] border border-border bg-card px-5 py-4 text-sm"
     >
       <div className="flex items-center gap-2 font-semibold">
         {enabled ? (

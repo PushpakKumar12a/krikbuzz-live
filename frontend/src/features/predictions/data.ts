@@ -22,10 +22,16 @@ export function useWindow(id: string, current: Position, endedEarly: boolean, co
       "matches/" + encodeURIComponent(id) + "/prediction-window", position, { signal },
     ),
     enabled: connected,
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey[1] === id ? previous : undefined,
     refetchOnReconnect: false,
     gcTime: 0,
     retry: false,
   });
+}
+
+function sameTarget(a?: Position, b?: Position) {
+  return !!a && !!b && a.cycle === b.cycle && a.innings === b.innings && a.over === b.over;
 }
 
 export function usePick(id: string, cycle: number, target: Position) {
@@ -36,8 +42,8 @@ export function usePick(id: string, cycle: number, target: Position) {
   const saved = target.cycle === cycle && history.data?.predictions.find(p =>
     p.innings === target.innings && p.over === target.over);
   const submit = useMutation({
-    mutationFn: async (bucket: Bucket) => {
-      const { cycle, innings, over } = target;
+    mutationFn: async (pick: Position & { bucket: Bucket }) => {
+      const { cycle, innings, over, bucket } = pick;
       const accepted = await api("matches/" + encodeURIComponent(id) + "/predictions?cycle=" + cycle,
         receipt, { token, body: { innings, over, bucket } });
       if (accepted.cycle !== cycle || accepted.innings !== innings ||
@@ -54,18 +60,22 @@ export function usePick(id: string, cycle: number, target: Position) {
       }
     },
   });
-  const conflict = submit.error instanceof ApiError && submit.error.status === 409;
-  const expired = [submit.error, history.error].some(e => e instanceof ApiError && e.status === 401);
-  const picked = submit.data?.bucket ?? (saved ? saved.bucket : undefined);
-  const duplicate = conflict && submit.error instanceof ApiError &&
-    submit.error.detail === "Prediction already submitted";
+  const accepted = sameTarget(submit.data, target) ? submit.data : undefined;
+  const relevantError = sameTarget(submit.variables, target) ? submit.error : undefined;
+  const conflict = relevantError instanceof ApiError && relevantError.status === 409;
+  const expired = [relevantError, history.error].some(e => e instanceof ApiError && e.status === 401);
+  const picked = accepted?.bucket ?? (saved ? saved.bucket : undefined);
+  const duplicate = conflict && relevantError instanceof ApiError &&
+    relevantError.detail === "Prediction already submitted";
+  const saving = submit.isPending && sameTarget(submit.variables, target);
   return {
     picked, locked: !!picked || conflict, signedIn: !!user && !expired,
-    saving: submit.isPending, save: submit.mutate,
+    saving,
+    save: (bucket: Bucket) => submit.mutate({ ...target, bucket }),
     message: picked ? "Pick saved · " + picked.replace("-", "–") + " runs" :
       duplicate ? "You already picked this over." :
       conflict ? "This over has closed. Waiting for the next one." :
       expired ? "Session expired." :
-      submit.isError ? "Couldn’t confirm your pick. Check My picks before retrying." : null,
+      relevantError ? "Couldn’t confirm your pick. Check My picks before retrying." : null,
   };
 }

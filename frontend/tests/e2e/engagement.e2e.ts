@@ -56,8 +56,8 @@ async function openMatch(page: Page) {
   return { entry, room, chats, deliver: (data: object) => scores.send(JSON.stringify(data)) };
 }
 
-test("one reaction per over and one team vote per match survive live updates", async ({ page }) => {
-  const { deliver } = await openMatch(page);
+test("team vote stays in Fan votes while chat reactions burst floating emoji bubbles", async ({ page }) => {
+  const { deliver, room } = await openMatch(page);
   const panel = page.getByRole("region", { name: "Fan votes" });
   const votes: object[] = [];
   const counts = { fire: 1, clap: 0, wow: 0, heart: 0, home: 0, away: 2 };
@@ -72,20 +72,22 @@ test("one reaction per over and one team vote per match survive live updates", a
     return route.fulfill({ json: body });
   });
   deliver(tally);
-  const fire = panel.getByRole("button", { name: /Fire/ });
+  await expect(panel.getByRole("button", { name: /Fire/ })).toHaveCount(0);
   const home = panel.getByRole("button", { name: /Mumbai/ });
-  await fire.click();
-  await expect(fire).toHaveAttribute("aria-pressed", "true");
-  await expect(panel.getByRole("button", { name: /Applause/ })).toBeDisabled();
   await home.click();
   await expect(home).toHaveAttribute("aria-pressed", "true");
   await expect(home).toContainText("33%");
-  expect(votes).toEqual([{ cycle: 3, innings: 1, over: 2, choice: "fire" }, { cycle: 3, choice: "home" }]);
+  expect(votes).toEqual([{ cycle: 3, choice: "home" }]);
+
+  const fire = room.getByRole("button", { name: "React with Fire" });
+  await fire.click();
+  const bubbles = room.locator('[data-reaction-bubble="🔥"]');
+  await expect(bubbles).toHaveCount(6);
+  await expect(bubbles).toHaveCount(0, { timeout: 4000 });
+
   deliver({ ...ball, over: 3, seq: 8 });
-  deliver({ ...tally, over: 3, counts: { ...counts, fire: 0 } });
+  deliver({ ...tally, over: 3 });
   deliver(tally);
-  await expect(fire).toBeEnabled();
-  await expect(fire).toHaveAccessibleName("Fire, 0");
   await expect(home).toBeDisabled();
   await expect(page.getByRole("region", { name: "Match updates" })).toContainText("8/0");
   expect(await page.evaluate(() => document.body.scrollWidth <= innerWidth)).toBe(true);
@@ -112,11 +114,16 @@ test("saves a cycle-specific pick, shows history and locks on an illegal first b
   await expect(entry.getByRole("button", { name: /11\+/ })).toBeDisabled();
   await page.getByRole("button", { name: "My picks" }).click();
   await expect(page.getByRole("table", { name: "Prediction history" })).toContainText("Pending");
-  await page.route("**/api/matches/demo/prediction-window", route =>
-    route.fulfill({ json: { cycle: 3, innings: 1, over: 4 } }));
+  await page.route("**/api/matches/demo/prediction-window", async route => {
+    await new Promise(resolve => setTimeout(resolve, 150));
+    await route.fulfill({ json: { cycle: 3, innings: 1, over: 4 } });
+  });
+  const headingNode = await entry.getByRole("heading", { name: "Predict the over" }).elementHandle();
   deliver({ ...ball, seq: 8, over: 3, legal: false, bat_runs: 0, extras: { ...ball.extras, wides: 1 },
     score: { ...ball.score, legal_balls: 12, overs: "2.0", runs: 9 } });
+  await expect(entry).not.toContainText("Loading predictions…");
   await expect(entry).toContainText("Over 4");
+  expect(await headingNode!.evaluate(el => el.isConnected)).toBe(true);
   await expect(lock).toBeDisabled();
   await entry.getByRole("button", { name: /11\+/ }).click();
   await page.route("**/api/matches/demo/predictions?cycle=3", route =>

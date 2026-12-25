@@ -63,9 +63,12 @@ test("shows honest unconfigured state when VAPID is unset", async ({ page }) => 
     socket.send(JSON.stringify(ball));
   });
 
-  await page.goto("/matches/demo");
+  await page.goto("/settings?match=demo");
   const alerts = page.getByRole("region", { name: "Wicket notifications" });
   await expect(alerts).toContainText("Unavailable (not configured)");
+
+  await page.goto("/matches/demo");
+  await expect(page.getByRole("region", { name: "Wicket notifications" })).toHaveCount(0);
 });
 
 test("enables, disables and unsubscribes wicket alerts for authenticated fan", async ({ page }) => {
@@ -146,6 +149,10 @@ test("enables, disables and unsubscribes wicket alerts for authenticated fan", a
   await page.getByLabel("Password", { exact: true }).fill("ValidPass123!");
   await page.getByRole("button", { name: "Log in" }).click();
   await expect(page).toHaveURL(/\/matches\/demo$/);
+
+  await page.getByRole("button", { name: /Fan One/ }).click();
+  await page.getByRole("menuitem", { name: "Notifications" }).click();
+  await expect(page).toHaveURL(/\/settings#notifications$/);
 
   const alerts = page.getByRole("region", { name: "Wicket notifications" });
   const toggle = alerts.getByRole("button", { name: "Enable wicket alerts" });

@@ -10,7 +10,6 @@ import { AskPanel } from "@/features/ask-match/ask-panel";
 import { FanChat } from "@/features/chat/fan-chat";
 import { InningsSummaries } from "@/features/commentary/innings-summaries";
 import { FanBar } from "@/features/fan-polls/fan-bar";
-import { WicketAlerts } from "@/features/notifications/wicket-alerts";
 import { PredictionCard } from "@/features/predictions/prediction-card";
 import { BallMark, Deliveries } from "@/features/scorecard/deliveries";
 import { matchSummary, type Scorecard } from "@/features/scorecard/scorecard";
@@ -194,7 +193,6 @@ export function MatchFeed({ match }: { match: Match }) {
       </div>
       {ball ? <Board match={match} ball={ball} card={card} /> : <p className="py-8">Waiting for the score</p>}
     </section>
-    <WicketAlerts matchId={match.id} />
     {ball && <FanBar key={match.id + ":" + ball.cycle}
       id={match.id} cycle={ball.cycle} innings={ball.innings} over={ball.over}
       home={match.home_team} away={match.away_team} closed={!!ball.result} />}

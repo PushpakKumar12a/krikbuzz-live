@@ -109,13 +109,16 @@ test("live ranks, private picks and logout share the match centre", async ({ pag
   await page.getByRole("link", { name: "View match" }).click();
   const panel = page.getByRole("region", { name: "Prediction results" });
   await panel.getByRole("button", { name: "Leaderboard" }).click();
+  await expect(panel.getByRole("img", { name: "No one on the leaderboard yet" })).toBeVisible();
   await expect(panel).toContainText("Rankings appear");
+  const emptyHeight = await panel.evaluate(el => el.getBoundingClientRect().height);
   await expect.poll(() => !!stream).toBeTruthy();
   const snapshot = { type: "leaderboard", version: 1, match_id: "demo", cycle: 1, through_seq: 2,
     entries: [{ rank: 1, name: "Rahul", points: 10, correct: 1, scored: 1, accuracy: 100 }] };
   stream!.send(JSON.stringify(snapshot));
   const table = panel.getByRole("table", { name: "Prediction leaderboard" });
   await expect(table).toContainText("Rahul");
+  expect(await panel.evaluate(el => el.getBoundingClientRect().height)).toBe(emptyHeight);
   stream!.send(JSON.stringify({ ...snapshot, through_seq: 1, entries: [] }));
   stream!.send(JSON.stringify({ ...second, seq: 3, score: { ...second.score, runs: 16 } }));
   await expect(page.getByRole("region", { name: "Match updates" })).toContainText("16/0");

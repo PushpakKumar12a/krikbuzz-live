@@ -23,11 +23,32 @@ function Unavailable({ retry }: { retry: () => void }) {
 
 function Rankings({ match, live }: { match: MatchCycle; live: Standings | null }) {
   const { data, retry, error } = useStandings(match, live);
-  if (error && (!data || data.through_seq < match.settled)) return <Unavailable retry={retry} />;
-  if (!data) return <p className={notice} role="status">Loading standings…</p>;
-  if (!data.entries.length) return <p className={notice}>Rankings appear after the first over with predictions is scored.</p>;
-  return <>
-    <div className="max-h-80 overflow-y-auto">
+  if (error && (!data || data.through_seq < match.settled)) {
+    return <div className="grid h-80 place-items-center px-4"><Unavailable retry={retry} /></div>;
+  }
+  if (!data) {
+    return <div className="grid h-80 place-items-center px-4"><p className={notice} role="status">Loading standings…</p></div>;
+  }
+  if (!data.entries.length) {
+    return (
+      <div className="flex h-80 flex-col items-center justify-center gap-2 px-4 py-4 text-center">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/empty-leaderboard.jpg"
+          alt="No one on the leaderboard yet"
+          width={192}
+          height={144}
+          className="h-36 w-48 rounded-2xl bg-white object-contain p-1 dark:ring-1 dark:ring-white/10"
+        />
+        <p className="text-sm font-bold text-foreground">No one is on the leaderboard yet</p>
+        <p className="max-w-xs text-xs text-muted-foreground">
+          Rankings appear after the first over with predictions is scored.
+        </p>
+      </div>
+    );
+  }
+  return <div className="flex h-80 flex-col">
+    <div className="min-h-0 flex-1 overflow-y-auto">
       <table aria-label="Prediction leaderboard" className="w-full table-fixed text-right">
         <thead className={heading}><tr>
           <th className="w-10 text-center sm:w-16">Rank</th><th className="pl-3 text-left">Fan</th>
@@ -44,8 +65,10 @@ function Rankings({ match, live }: { match: MatchCycle; live: Standings | null }
         </tr>)}</tbody>
       </table>
     </div>
-    <p className="px-4 py-3 text-xs text-muted-foreground">Top 50 this match · 10 points for an exact pick, 3 for the next closest range.</p>
-  </>;
+    <p className="shrink-0 border-t border-border px-4 py-2.5 text-xs text-muted-foreground">
+      Top 50 this match · 10 points for an exact pick, 3 for the next closest range.
+    </p>
+  </div>;
 }
 
 function MyPicks({ match }: { match: MatchCycle }) {

@@ -2,11 +2,12 @@
 
 import { ArrowDown, MessagesSquare, Send, ShieldCheck } from "lucide-react";
 import Link from "next/link";
-import { memo, useLayoutEffect, useRef, useState } from "react";
+import { memo, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useAccount, useMatchLogin } from "@/features/auth/session";
 import { cn } from "@/lib/utils";
+import { ReactionBar, ReactionBubbles, useReactionBubbles } from "./chat-reactions";
 import { chatError, type Message, type Page } from "./data";
 import { useComposer, useLatestMessages, useRoom } from "./use-chat";
 
@@ -64,9 +65,10 @@ const ChatLine = memo(function ChatLine({ item }: { item: Message }) {
   </div>;
 });
 
-function Room({ id, initial }: { id: string; initial: Page }) {
+function Room({ id, initial, containerRef }: { id: string; initial: Page; containerRef: RefObject<HTMLElement | null> }) {
   const { token, user } = useAccount();
   const { page, status, receive, older } = useRoom(id, initial);
+  const { bubbles, spawn, remove } = useReactionBubbles(containerRef);
   const log = useRef<HTMLDivElement>(null);
   const following = useRef(true);
   const height = useRef(0);
@@ -131,19 +133,22 @@ function Room({ id, initial }: { id: string; initial: Page }) {
           setUnread(false);
         }}><ArrowDown aria-hidden />New messages</Button>}
     </div>
-    <div className="border-t border-border p-3">
+    <div className="relative z-10 border-t border-border bg-card p-3">
+      <ReactionBar onReact={spawn} />
       {token && user ? <Composer key={user.id} id={id} token={token} live={live} receive={receive} /> : <Login id={id} />}
       <p className="mt-1.5 flex items-center justify-center gap-1 text-[11px] text-muted-foreground">
         <ShieldCheck size={13} aria-hidden />Public chat · AI moderation
       </p>
     </div>
+    <ReactionBubbles bubbles={bubbles} onDone={remove} />
   </>;
 }
 
 export const FanChat = memo(function FanChat({ id }: { id: string }) {
   const query = useLatestMessages(id);
-  return <section aria-label="Fan chat" className="flex min-h-[300px] min-w-0 flex-col overflow-hidden rounded-[18px] border border-border bg-card">
-    {query.data ? <Room id={id} initial={query.data} /> :
+  const containerRef = useRef<HTMLElement | null>(null);
+  return <section ref={containerRef} aria-label="Fan chat" className="relative flex min-h-[300px] min-w-0 flex-col overflow-hidden rounded-[18px] border border-border bg-card">
+    {query.data ? <Room id={id} initial={query.data} containerRef={containerRef} /> :
       <div role="status" className="m-auto flex flex-wrap items-center justify-center gap-2 text-sm text-muted-foreground">
         {query.isPaused ? "Chat offline" : query.isError ? <>Fan chat unavailable.
           <Button variant="outline" onClick={() => query.refetch()}>Retry chat</Button>

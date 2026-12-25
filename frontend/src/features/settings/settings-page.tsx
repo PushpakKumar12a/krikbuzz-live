@@ -1,8 +1,7 @@
 "use client";
 
-import { useQuery } from "@tanstack/react-query";
 import Avatar from "boring-avatars";
-import { Bell, KeyRound, LogOut, Mail, Moon, Sun, Trash2, User } from "lucide-react";
+import { KeyRound, LogOut, Mail, Moon, Sun, Trash2, User } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Badge } from "@/components/ui/badge";
@@ -21,7 +20,7 @@ import {
 } from "@/features/auth/auth";
 import { useAccount } from "@/features/auth/session";
 import { SectionTitle } from "@/features/matches/shared";
-import { fetchPushConfig } from "@/features/notifications/data";
+import { WicketAlerts } from "@/features/notifications/wicket-alerts";
 import { ApiError } from "@/lib/api";
 import { clearCachedMatches } from "@/lib/offline/scorecard-cache";
 import { useAppDispatch, useAppSelector } from "@/stores/hooks";
@@ -334,18 +333,12 @@ function PasswordSection({
   );
 }
 
-export function SettingsPage() {
+export function SettingsPage({ matchId = "demo" }: { matchId?: string }) {
   const { user, token, updateUser, signOut } = useAccount();
   const theme = useAppSelector(state => state.preferences.theme);
   const dispatch = useAppDispatch();
   const [cacheNotice, setCacheNotice] = useState("");
   const [clearing, setClearing] = useState(false);
-
-  const pushConfig = useQuery({
-    queryKey: ["push-config"],
-    queryFn: ({ signal }) => fetchPushConfig(signal),
-    staleTime: 60_000,
-  });
 
   function chooseTheme(next: "light" | "dark") {
     dispatch(setTheme(next));
@@ -422,24 +415,6 @@ export function SettingsPage() {
           </div>
         </div>
 
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-b border-border pb-4">
-          <div>
-            <p className="flex items-center gap-1.5 text-sm font-bold">
-              <Bell aria-hidden size={15} className="text-accent" /> Wicket push alerts
-            </p>
-            <p className="text-xs text-muted-foreground">
-              {pushConfig.isPending
-                ? "Checking push alert availability…"
-                : pushConfig.data?.configured
-                  ? "Available. Manage match alerts directly on any live match page."
-                  : "Unavailable (not configured on this server yet)."}
-            </p>
-          </div>
-          <Button variant="outline" size="sm" asChild className="rounded-xl">
-            <Link href="/matches/demo">Open demo match</Link>
-          </Button>
-        </div>
-
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
           <div>
             <p className="text-sm font-bold">Offline scorecard cache</p>
@@ -465,6 +440,10 @@ export function SettingsPage() {
           </Button>
         </div>
       </Card>
+
+      <div id="notifications" className="scroll-mt-24">
+        <WicketAlerts matchId={matchId} />
+      </div>
 
       {user && (
         <Card className="flex flex-row items-center justify-between gap-3 rounded-[18px] border border-border p-5 ring-0">

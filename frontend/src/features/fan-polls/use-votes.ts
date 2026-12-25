@@ -30,7 +30,6 @@ export function useVotes(id: string, position: Position) {
   });
   const choices = mine.data?.filter(v => v.cycle === position.cycle) ?? [];
   const team = choices.find(v => !("over" in v))?.choice;
-  const reaction = choices.find(v => "over" in v && comparePosition(v, position) === 0)?.choice;
   const last = submit.variables;
   const relevant = !last || !("over" in last) || comparePosition(last, position) === 0;
   const error = (relevant && submit.error) || mine.error;
@@ -42,7 +41,7 @@ export function useVotes(id: string, position: Position) {
       expired ? "Session expired." : mine.isError ? "Couldn’t load your votes." :
         submit.isError && relevant ? failed : submit.isPending ? "Saving…" : null;
   return {
-    counts, team, reaction, message,
+    counts, team, message,
     disabled: !connected || !counts || !mine.data || mine.isError || submit.isPending || expired,
     login: !user || expired, retry: mine.isError && !expired ? mine.refetch : undefined,
     send: submit.mutate,
