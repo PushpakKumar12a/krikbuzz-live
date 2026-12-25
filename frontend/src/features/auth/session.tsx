@@ -8,6 +8,7 @@ interface Account {
   user: Session["user"] | null;
   token?: string;
   signIn: (session: Session) => void;
+  updateUser: (user: Session["user"]) => void;
   signOut: () => void;
 }
 const AccountContext = createContext<Account | null>(null);
@@ -49,6 +50,7 @@ export function AccountProvider({ children }: { children: ReactNode }) {
       user: session?.user ?? null,
       token: session?.token,
       signIn: setSession,
+      updateUser: user => setSession(current => (current ? { ...current, user } : current)),
       signOut: () => setSession(null),
     }}>
       {children}

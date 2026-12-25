@@ -59,12 +59,19 @@ class SupabaseAuth:
         code = body.get("error_code")
         if path == "recover" and code == "user_not_found":
             return {}
-        if method == "PUT" and path == "user" and response.status_code == 422:
-            raise AuthError(422, "Choose a different password")
+        if code in ("user_already_exists", "email_exists"):
+            raise AuthError(
+                409,
+                "That email address is already in use."
+                if method == "PUT" and path == "user"
+                else "Unable to create this account. Try signing in.",
+            )
+        if method == "PUT" and path == "user" and response.status_code in {400, 422}:
+            if code == "same_password":
+                raise AuthError(422, "Choose a different password")
+            raise AuthError(422, "Check your account details and try again")
         if code == "email_not_confirmed":
             raise AuthError(403, "Confirm your email before signing in")
-        if code in ("user_already_exists", "email_exists"):
-            raise AuthError(409, "Unable to create this account. Try signing in.")
         if code == "invalid_credentials":
             raise AuthError(401, "Invalid email or password")
         if response.status_code in {400, 422} and path == "signup":
@@ -97,6 +104,23 @@ class SupabaseAuth:
         await self._request(
             "PUT", "user", headers={"Authorization": f"Bearer {token}"}, json={"password": password}
         )
+
+    async def update_email(self, token: str, email: str) -> None:
+        await self._request(
+            "PUT", "user", headers={"Authorization": f"Bearer {token}"}, json={"email": email}
+        )
+
+    async def update_name(self, token: str, name: str) -> Identity:
+        body = await self._request(
+            "PUT",
+            "user",
+            headers={"Authorization": f"Bearer {token}"},
+            json={"data": {"name": name}},
+        )
+        try:
+            return Identity.model_validate(body)
+        except ValidationError:
+            raise AuthUnavailable() from None
 
     async def verify(self, token: str) -> Identity:
         body = await self._request("GET", "user", headers={"Authorization": f"Bearer {token}"})

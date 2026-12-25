@@ -40,8 +40,18 @@ export function sendResetLink(email: string, signal: AbortSignal) {
   return api("auth/forgot-password", recoveryStatus, { body: { email }, signal });
 }
 
+const emailChangeStatus = z.object({ status: z.literal("ok"), pending_email: z.string() });
+
 export function updatePassword(password: string, token: string, signal: AbortSignal) {
   return api("auth/reset-password", recoveryStatus, { body: { password }, token, signal });
+}
+
+export function changeEmail(email: string, token: string, signal: AbortSignal) {
+  return api("auth/change-email", emailChangeStatus, { body: { email }, token, signal });
+}
+
+export function updateDisplayName(name: string, token: string, signal: AbortSignal) {
+  return api("auth/update-profile", profile, { body: { name }, token, signal });
 }
 
 export function authError(error: unknown) {

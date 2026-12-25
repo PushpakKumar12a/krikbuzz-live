@@ -3,7 +3,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.infrastructure.supabase import Identity, SupabaseAuth
 from app.modules.auth.exceptions import AuthUnavailable
-from app.modules.auth.repository import get_or_create_user
+from app.modules.auth.repository import get_or_create_user, update_user_name
 from app.modules.auth.schemas import AuthResponse, Login, Profile, Signup, display_name
 
 
@@ -21,6 +21,15 @@ class AuthService:
     async def current_user(self, token: str) -> Profile:
         identity = await self.provider.verify(token)
         return await self._profile(identity)
+
+    async def update_name(self, token: str, name: str) -> Profile:
+        identity = await self.provider.update_name(token, name)
+        try:
+            async with self.session.begin():
+                user = await update_user_name(self.session, identity.id, name)
+                return Profile(id=user.id, name=user.name, email=identity.email, role=user.role)
+        except (SQLAlchemyError, OSError):
+            raise AuthUnavailable() from None
 
     async def _profile(self, identity: Identity, name: str | None = None) -> Profile:
         if name is None:

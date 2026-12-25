@@ -35,13 +35,19 @@ class NewPassword(BaseModel):
         return value
 
 
-class Signup(Login, NewPassword):
+class DisplayNameUpdate(BaseModel):
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
+
     name: str
 
     @field_validator("name")
     @classmethod
     def validate_name(cls, value: str) -> str:
         return display_name(value)
+
+
+class Signup(Login, NewPassword, DisplayNameUpdate):
+    pass
 
 
 class Profile(BaseModel):

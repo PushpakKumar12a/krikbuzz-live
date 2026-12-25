@@ -116,3 +116,29 @@ export async function loadCachedMatch(matchId: string): Promise<CachedMatchEntry
     }
   });
 }
+
+export async function clearCachedMatches(): Promise<void> {
+  const db = await openDatabase();
+  if (!db) return;
+  await new Promise<void>(resolve => {
+    try {
+      const tx = db.transaction(STORE_NAME, "readwrite");
+      tx.objectStore(STORE_NAME).clear();
+      tx.oncomplete = () => {
+        db.close();
+        resolve();
+      };
+      tx.onerror = () => {
+        db.close();
+        resolve();
+      };
+      tx.onabort = () => {
+        db.close();
+        resolve();
+      };
+    } catch {
+      db.close();
+      resolve();
+    }
+  });
+}

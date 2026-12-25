@@ -13,6 +13,7 @@ from app.modules.auth.dependencies import (
 from app.modules.auth.exceptions import AuthError
 from app.modules.auth.schemas import (
     AuthResponse,
+    DisplayNameUpdate,
     Login,
     NewPassword,
     Profile,
@@ -61,3 +62,18 @@ async def reset_password(
 ):
     await provider.update_password(token, body.password.get_secret_value())
     return {"status": "ok"}
+
+
+@router.post("/change-email", dependencies=[Depends(check_attempts)])
+async def change_email(
+    body: RecoveryEmail, token: Annotated[str, Depends(get_token)], provider: Provider
+):
+    await provider.update_email(token, str(body.email))
+    return {"status": "ok", "pending_email": str(body.email)}
+
+
+@router.post("/update-profile", dependencies=[Depends(check_attempts)])
+async def update_profile(
+    body: DisplayNameUpdate, token: Annotated[str, Depends(get_token)], service: Service
+) -> Profile:
+    return await service.update_name(token, body.name)

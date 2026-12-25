@@ -126,6 +126,64 @@ def test_password_recovery(monkeypatch):
     assert calls == ["POST", "PUT"]
 
 
+def test_account_settings_email_and_profile_update(monkeypatch):
+    def handle(request):
+        assert request.url.path == "/auth/v1/user"
+        assert request.headers["Authorization"] == AUTH["Authorization"]
+        payload = json.loads(request.content)
+        if "email" in payload:
+            if payload["email"] == "taken@gmail.com":
+                return httpx.Response(422, json={"error_code": "email_exists"})
+            return httpx.Response(200, json={**IDENTITY, "email": payload["email"]})
+        assert payload == {"data": {"name": "Updated Fan"}}
+        return httpx.Response(200, json={**IDENTITY, "user_metadata": {"name": "Updated Fan"}})
+
+    async def empty_session():
+        async with AsyncSession() as session:
+            yield session
+
+    app = auth_app(monkeypatch, handle)
+    app.dependency_overrides[get_session] = empty_session
+    updated = User(id=UUID(IDENTITY["id"]), name="Updated Fan", role="fan")
+    monkeypatch.setattr(
+        "app.modules.auth.service.update_user_name", AsyncMock(return_value=updated)
+    )
+    with TestClient(app) as client:
+        assert (
+            client.post("/api/auth/change-email", json={"email": "new@gmail.com"}).status_code
+            == 401
+        )
+        assert (
+            client.post(
+                "/api/auth/change-email", headers=AUTH, json={"email": "bad-email"}
+            ).status_code
+            == 422
+        )
+        conflict = client.post(
+            "/api/auth/change-email", headers=AUTH, json={"email": "taken@gmail.com"}
+        )
+        assert conflict.status_code == 409
+        changed = client.post(
+            "/api/auth/change-email", headers=AUTH, json={"email": "new@gmail.com"}
+        )
+        assert changed.status_code == 200
+        assert changed.headers["cache-control"] == "no-store"
+        assert changed.json() == {"status": "ok", "pending_email": "new@gmail.com"}
+
+        assert (
+            client.post("/api/auth/update-profile", json={"name": "Updated Fan"}).status_code == 401
+        )
+        assert (
+            client.post("/api/auth/update-profile", headers=AUTH, json={"name": "   "}).status_code
+            == 422
+        )
+        profile = client.post(
+            "/api/auth/update-profile", headers=AUTH, json={"name": "Updated Fan"}
+        )
+        assert profile.status_code == 200
+        assert profile.json()["name"] == "Updated Fan"
+
+
 @pytest.mark.parametrize(
     "changes",
     [

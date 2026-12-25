@@ -1,7 +1,8 @@
 "use client";
 
 import Avatar from "boring-avatars";
-import { ChevronDown, LogOut } from "lucide-react";
+import { ChevronDown, LogOut, Settings } from "lucide-react";
+import Link from "next/link";
 import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem,
   DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
@@ -42,6 +43,9 @@ export function AccountMenu() {
           </span>
         </DropdownMenuLabel>
         <DropdownMenuSeparator className="bg-border" />
+        <DropdownMenuItem asChild className="cursor-pointer gap-2 px-3 py-2.5 font-medium focus:bg-muted focus:text-foreground">
+          <Link href="/settings"><Settings aria-hidden />Settings</Link>
+        </DropdownMenuItem>
         <DropdownMenuItem onSelect={signOut} className="cursor-pointer gap-2 px-3 py-2.5 font-medium focus:bg-muted focus:text-foreground">
           <LogOut aria-hidden />Log out
         </DropdownMenuItem>
