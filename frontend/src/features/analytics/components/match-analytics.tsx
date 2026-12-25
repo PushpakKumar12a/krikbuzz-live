@@ -21,6 +21,7 @@ import {
   estimateWinProbability,
   type TimelineKind,
 } from "../utils/calculations";
+import { MatchExtras } from "./match-extras";
 
 const filters: Array<{ value: "all" | TimelineKind; label: string }> = [
   { value: "all", label: "All" },
@@ -309,6 +310,7 @@ export const MatchAnalytics = memo(function MatchAnalytics({
           </ol>
         </div>
       </div>
+      <MatchExtras card={card} oversLimit={oversLimit} />
     </section>
   );
 });
