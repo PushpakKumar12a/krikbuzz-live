@@ -1,67 +1,48 @@
 "use client";
 
-import { RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { useEffect } from "react";
 import { Button } from "@/components/ui/button";
 
-export default function ErrorPage({
-  error,
-  reset,
-  retry,
-}: {
-  error: Error & { digest?: string };
-  reset: () => void;
-  retry?: () => void;
-}) {
+export default function ErrorPage({ error }: { error: Error & { digest?: string } }) {
   useEffect(() => {
     console.error(error);
   }, [error]);
 
   return (
-    <section
-      aria-labelledby="error-500-title"
-      className="mx-auto my-10 max-w-xl rounded-[20px] border border-border bg-card p-6 text-center shadow-sm sm:my-14 sm:p-10"
-    >
-      <div className="mx-auto mb-5 w-fit rounded-2xl bg-white p-2 dark:ring-1 dark:ring-white/10">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src="/error-500.jpg"
-          alt="Cricket ball shattering the stumps with flying bails"
-          width={288}
-          height={216}
-          className="h-44 w-60 rounded-xl object-contain sm:h-52 sm:w-72"
-        />
-      </div>
-      <span className="inline-flex items-center rounded-full bg-rose-500/12 px-3 py-1 text-xs font-extrabold tracking-wide text-rose-700 uppercase dark:text-rose-300">
-        500 · Clean bowled
-      </span>
-      <h1
-        id="error-500-title"
-        className="mt-3 text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl"
+    <div className="mx-auto flex min-h-[65dvh] items-center justify-center px-4 py-10">
+      <section
+        aria-labelledby="error-500-title"
+        className="flex w-full max-w-md flex-col items-center rounded-[24px] border border-border bg-card px-6 py-8 text-center shadow-sm sm:px-10 sm:py-10"
       >
-        Stumps rattled — something went wrong
-      </h1>
-      <p className="mx-auto mt-2.5 max-w-md text-sm text-muted-foreground">
-        We hit an unexpected server error while loading this screen. Try again in a moment, or head back to the live match centre.
-      </p>
-      {error.digest && (
-        <p className="mt-3 font-mono text-xs text-muted-foreground">
-          Reference: {error.digest}
+        <div className="mb-3 rounded-2xl dark:bg-white dark:p-2">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/error-500.jpg"
+            alt="Cricket ball shattering the stumps with flying bails"
+            width={256}
+            height={192}
+            className="h-40 w-56 rounded-xl object-contain sm:h-48 sm:w-64"
+          />
+        </div>
+        <p
+          aria-hidden="true"
+          className="font-sport bg-linear-to-b from-rose-600 to-rose-400 bg-clip-text pr-2 text-8xl leading-none font-extrabold tracking-tight text-transparent italic select-none sm:text-9xl dark:from-rose-400 dark:to-rose-300"
+        >
+          500
         </p>
-      )}
-      <div className="mt-6 flex flex-wrap justify-center gap-3">
-        <Button onClick={() => (retry ? retry() : reset())} className="rounded-xl font-bold">
-          <RefreshCw aria-hidden size={16} />
-          Try again
-        </Button>
-        <Button variant="outline" asChild className="rounded-xl font-bold">
-          <Link href="/matches/demo">Watch live demo</Link>
-        </Button>
-        <Button variant="ghost" asChild className="rounded-xl font-bold">
-          <Link href="/">Back home</Link>
-        </Button>
-      </div>
-    </section>
+        <h1 id="error-500-title" className="mt-2 text-lg font-bold text-foreground">
+          Something went wrong
+        </h1>
+        <div className="mt-6 flex flex-wrap justify-center gap-3">
+          <Button asChild className="rounded-xl px-5 font-bold">
+            <Link href="/">Home</Link>
+          </Button>
+          <Button variant="outline" asChild className="rounded-xl px-5 font-bold">
+            <Link href="/matches">Browse matches</Link>
+          </Button>
+        </div>
+      </section>
+    </div>
   );
 }
