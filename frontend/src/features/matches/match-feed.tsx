@@ -3,6 +3,8 @@
 import { Radio, RefreshCw, WifiOff } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { MatchAnalytics } from "@/features/analytics/components/match-analytics";
 import { AskPanel } from "@/features/ask-match/ask-panel";
 import { FanChat } from "@/features/chat/fan-chat";
@@ -32,7 +34,7 @@ function Connection({ status, cached, savedAt }: { status: FeedStatus; cached: b
   const stamp = !connected && cached && savedAt ? " · Updated " + formatLastUpdated(savedAt) : "";
   return <span role="status" className={cn("flex items-center gap-1.5 text-xs font-bold",
     connected ? "text-highlight" : "text-amber-200")}>
-    <Icon aria-hidden size={16} className={cn(!connected && status !== "offline" && "motion-safe:animate-spin")} />
+    <Icon aria-hidden size={16} className={cn(connected && "motion-safe:animate-pulse", !connected && status !== "offline" && "motion-safe:animate-spin")} />
     {feedLabels[status]}{!connected && cached && " · Last known score"}{stamp}
   </span>;
 }
@@ -208,9 +210,22 @@ export function MatchFeed({ match }: { match: Match }) {
       <InningsView key={ball.cycle} matchId={match.id} card={card} />
       <MatchAnalytics key={"analytics-" + ball.cycle} card={card} oversLimit={match.overs_limit} />
     </> :
-      <div className="mt-5"><MatchNotice>{error ? <>
+      <div className="mt-5">{error ? <MatchNotice>
         Scorecard unavailable.
         <Button variant="outline" onClick={() => retry()}>Retry scorecard</Button>
-      </> : "Loading scorecard…"}</MatchNotice></div>}
+      </MatchNotice> : <Card role="status" className="gap-3 rounded-[18px] border border-border p-5 ring-0">
+        <span className="text-sm font-medium text-muted-foreground">Loading scorecard…</span>
+        <div className="grid gap-4 lg:grid-cols-[minmax(0,1.65fr)_minmax(360px,1fr)]">
+          <div className="space-y-2.5">
+            <Skeleton className="h-8 w-full rounded-lg" />
+            <Skeleton className="h-8 w-full rounded-lg" />
+            <Skeleton className="h-8 w-3/4 rounded-lg" />
+          </div>
+          <div className="space-y-2.5">
+            <Skeleton className="h-12 w-full rounded-xl" />
+            <Skeleton className="h-12 w-full rounded-xl" />
+          </div>
+        </div>
+      </Card>}</div>}
   </>;
 }

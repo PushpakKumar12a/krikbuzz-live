@@ -97,9 +97,9 @@ export function Header() {
   return (
     <header className="bg-[#007c63] text-white dark:bg-[#004c40]">
       <div className="mx-auto flex w-[92%] max-w-[1360px] flex-wrap items-center justify-between gap-x-2 pt-2 min-[1160px]:h-[68px] min-[1160px]:flex-nowrap min-[1160px]:gap-x-4 min-[1160px]:pt-0">
-        <Link href="/" aria-label="Krikbuzz Live home" className="flex h-11 items-center font-sport text-[clamp(21px,6vw,30px)] max-[370px]:text-[19px] leading-none font-extrabold tracking-[-.03em] italic">
+        <Link href="/" className="flex h-11 items-center font-sport text-[clamp(21px,6vw,30px)] max-[370px]:text-[19px] leading-none font-extrabold tracking-[-.03em] italic">
           <LogoMark onLight={false} className="mr-1 h-[1em] w-[1.4em]" />
-          Krikbuzz<span className="ml-1 text-highlight">Live</span>
+          Krikbuzz{" "}<span className="ml-1 text-highlight">Live</span><span className="sr-only"> home</span>
         </Link>
         <Navigation />
         <div className="flex items-center gap-2 text-sm font-bold max-[370px]:gap-1 max-[370px]:text-xs sm:gap-4">

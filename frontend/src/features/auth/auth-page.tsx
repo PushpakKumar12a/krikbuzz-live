@@ -9,15 +9,16 @@ import { RecoveryForm } from "./recovery-form";
 
 function Wordmark({ stadium = false }: { stadium?: boolean }) {
   return (
-    <Link href="/" aria-label="Krikbuzz Live home" className={cn(
+    <Link href="/" className={cn(
       "flex w-fit items-center leading-none font-[1000] tracking-[-.055em]",
       stadium
         ? "-ml-[.2em] text-[1.89em] text-white max-[801px]:hidden"
         : "mx-auto text-[clamp(21px,6.3vw,26px)] text-[#002f2a] min-[801px]:text-[1.6em]",
     )}>
       <LogoMark onLight={!stadium} className="mr-[.24em] h-[1.57em] w-[2.42em]" />
-      <span className="-skew-x-[9deg]">Krikbuzz</span>
+      <span className="-skew-x-[9deg]">Krikbuzz</span>{" "}
       <strong className="ml-[.21em] -skew-x-[9deg] rounded-[.15em] bg-highlight px-[.28em] pt-[.035em] pb-[.085em] text-[.84em] leading-none font-[950] text-[#052620]">Live</strong>
+      <span className="sr-only"> home</span>
     </Link>
   );
 }

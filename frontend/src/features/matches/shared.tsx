@@ -7,6 +7,7 @@ import { useSyncExternalStore, type ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { statusLabel, type Match } from "./data";
 
@@ -72,7 +73,16 @@ export function DataView<T>({ query, label, children }: {
   const online = useSyncExternalStore(subscribeToNetwork, () => navigator.onLine, () => true);
   const warning = !online || query.isPaused ? "You’re offline." : query.isError ? "Couldn’t load " + label + "." : null;
   if (query.isPending && !warning) {
-    return <MatchNotice>Loading {label}…</MatchNotice>;
+    return (
+      <Card role="status" className="gap-3 rounded-[18px] border border-border p-5 ring-0">
+        <span className="text-sm font-medium text-muted-foreground">Loading {label}…</span>
+        <div className="space-y-2.5">
+          <Skeleton className="h-6 w-2/5" />
+          <Skeleton className="h-12 w-full rounded-xl" />
+          <Skeleton className="h-12 w-full rounded-xl" />
+        </div>
+      </Card>
+    );
   }
   return <>
     {warning && (

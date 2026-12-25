@@ -94,7 +94,7 @@ export function Deliveries({
           type="button"
           aria-pressed={lang === "en"}
           onClick={() => setLang("en")}
-          className="rounded-md px-2.5 py-1 text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-xs"
+          className="rounded-md px-2.5 py-1 text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-xs"
         >
           EN
         </button>
@@ -102,7 +102,7 @@ export function Deliveries({
           type="button"
           aria-pressed={lang === "hi"}
           onClick={() => setLang("hi")}
-          className="rounded-md px-2.5 py-1 text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-xs"
+          className="rounded-md px-2.5 py-1 text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-xs"
         >
           HI
         </button>
@@ -119,7 +119,7 @@ export function Deliveries({
             lastAutoSeq.current = latest?.seq ?? null;
             setAutoAudio(prev => !prev);
           }}
-          className="inline-flex items-center gap-1 rounded-lg border border-border bg-muted/40 px-2.5 py-1 text-[11px] font-bold text-foreground aria-pressed:border-primary aria-pressed:bg-emerald-100 aria-pressed:text-emerald-900 dark:aria-pressed:bg-emerald-950 dark:aria-pressed:text-highlight"
+          className="inline-flex items-center gap-1 rounded-lg border border-border bg-muted/40 px-2.5 py-1 text-[11px] font-bold text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-pressed:border-primary aria-pressed:bg-emerald-100 aria-pressed:text-emerald-900 dark:aria-pressed:bg-emerald-950 dark:aria-pressed:text-highlight"
         >
           {autoAudio ? <Volume2 aria-hidden size={13} /> : <VolumeX aria-hidden size={13} />}
           {autoAudio ? "Audio on" : "Audio"}
@@ -193,7 +193,7 @@ export function Deliveries({
                   setPlayingSeq(ball.seq);
                   speakLine(speechText, lang, () => setPlayingSeq(c => (c === ball.seq ? null : c)));
                 }}
-                className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+                className="grid size-7 place-items-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
               >
                 {isPlaying ? <VolumeX aria-hidden size={14} /> : <Volume2 aria-hidden size={14} />}
               </button>

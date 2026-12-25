@@ -176,7 +176,7 @@ function CompareView({ card }: { card: Scorecard }) {
           aria-label="First player"
           value={pickA}
           onChange={e => setPickA(Number(e.target.value))}
-          className="h-9 rounded-lg border border-input bg-card px-2.5 text-xs font-semibold"
+          className="h-9 rounded-lg border border-input bg-card px-2.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
           {pool.map((p, i) => (
             <option key={p.id} value={i}>
@@ -188,7 +188,7 @@ function CompareView({ card }: { card: Scorecard }) {
           aria-label="Second player"
           value={pickB}
           onChange={e => setPickB(Number(e.target.value))}
-          className="h-9 rounded-lg border border-input bg-card px-2.5 text-xs font-semibold"
+          className="h-9 rounded-lg border border-input bg-card px-2.5 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
           {pool.map((p, i) => (
             <option key={p.id} value={i}>
