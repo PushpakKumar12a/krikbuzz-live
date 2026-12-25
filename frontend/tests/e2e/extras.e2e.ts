@@ -24,19 +24,7 @@ const balls = [
   },
 ];
 
-test("hindi and audio commentary, rewind, player comparison and what-if work together", async ({ page, isMobile }) => {
-  await page.addInitScript(() => {
-    const win = window as unknown as { __spoken: Array<{ text: string; lang: string }> };
-    win.__spoken = [];
-    Object.defineProperty(window, "speechSynthesis", {
-      configurable: true,
-      value: {
-        speak: (u: { text: string; lang: string }) => { win.__spoken.push({ text: u.text, lang: u.lang }); },
-        cancel: () => {},
-      },
-    });
-  });
-
+test("hindi commentary without innings audio, rewind, player comparison and what-if work together", async ({ page, isMobile }) => {
   await page.route("**/api/matches", route => route.fulfill({ json: [{
     id: "demo", home_team: "Mumbai Breakers", away_team: "Bengaluru Blaze",
     status: "live", last_seq: 2, overs_limit: 20,
@@ -63,9 +51,8 @@ test("hindi and audio commentary, rewind, player comparison and what-if work tog
   const feed = page.getByRole("list", { name: "Ball-by-ball feed" });
   await expect(feed).toContainText("HI · Rule");
   await expect(feed).toContainText("चौका!");
-  await page.getByRole("button", { name: "Play commentary" }).first().click();
-  const spoken = await page.evaluate(() => (window as unknown as { __spoken: Array<{ text: string; lang: string }> }).__spoken);
-  expect(spoken[0]?.lang).toBe("hi-IN");
+  await expect(page.getByRole("button", { name: "Play commentary" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Audio", exact: true })).toHaveCount(0);
 
   const analytics = page.getByRole("region", { name: "Match analytics" });
   await analytics.getByRole("button", { name: "Previous ball" }).click();

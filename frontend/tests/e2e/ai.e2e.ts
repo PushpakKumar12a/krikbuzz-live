@@ -97,14 +97,16 @@ test("ask the match, live commentary upgrades, and innings summaries render with
   await expect(feed).toContainText("Kabir Rao drives Ishan Varma for four to finish 10/0.");
   await expect(feed).not.toContainText("Fallback");
 
-  // Ask the match: guest -> login -> 503 error -> grounded answer.
-  const ask = page.getByRole("region", { name: "Ask the match" });
+  // Ask the match: floating button -> popup -> guest -> login -> 503 error -> grounded answer.
+  await page.getByRole("button", { name: "Ask AI" }).click();
+  const ask = page.getByRole("dialog", { name: "Ask the match" });
   await ask.getByRole("link", { name: "Log in to ask" }).click();
   await page.getByLabel("Email address").fill(user.email);
   await page.getByLabel("Password", { exact: true }).fill("test-password");
   await page.getByRole("button", { name: "Log in" }).click();
   await expect(page).toHaveURL("/matches/demo");
 
+  await page.getByRole("button", { name: "Ask AI" }).click();
   await ask.getByRole("button", { name: "Who is the top scorer?" }).click();
   await expect(ask).toContainText("temporarily unavailable");
   await ask.getByRole("button", { name: "Ask question" }).click();
@@ -194,7 +196,8 @@ test("supports voice transcription with editable review, permission errors and r
   await page.getByRole("button", { name: "Log in" }).click();
   await expect(page).toHaveURL("/matches/demo");
 
-  const ask = page.getByRole("region", { name: "Ask the match" });
+  await page.getByRole("button", { name: "Ask AI" }).click();
+  const ask = page.getByRole("dialog", { name: "Ask the match" });
   const input = ask.getByRole("textbox", { name: "Match question" });
   await ask.getByRole("button", { name: "Ask by voice" }).click();
   await expect(input).toHaveValue("Who is top");
