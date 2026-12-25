@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { Header } from "@/components/header";
+import { PwaRegister } from "@/components/pwa-register";
 import { cn } from "@/lib/utils";
 import { AccountProvider } from "@/features/auth/session";
 import { useAppDispatch, useAppSelector } from "@/stores/hooks";
@@ -34,6 +35,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         )}>
           <a className="fixed top-2 left-2 z-20 -translate-y-[150%] bg-card p-3 focus:translate-y-0" href="#main">Skip to content</a>
           {!isAuthPage && <Header />}
+          {!isAuthPage && <PwaRegister />}
           <main id="main" className={isAuthPage ? "grid min-h-svh place-items-center bg-[#f3f6fa] px-[4%] py-[22px] min-[801px]:px-[5%] min-[801px]:py-[clamp(24px,5svh,64px)] short-desktop:py-6" : pathname === "/" || pathname.startsWith("/matches/") ? "" : "mx-auto w-[92%] max-w-[1360px] py-8"}>{children}</main>
         </div>
       </AccountProvider>

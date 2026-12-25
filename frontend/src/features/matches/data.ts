@@ -2,14 +2,16 @@ import { useQuery } from "@tanstack/react-query";
 import { z } from "zod";
 import { api } from "@/lib/api";
 
-const matches = z.array(z.object({
+export const matchSchema = z.object({
   id: z.string().min(1),
   status: z.enum(["scheduled", "live", "completed"]),
   home_team: z.string(),
   away_team: z.string(),
   overs_limit: z.number().int().positive(),
   last_seq: z.number().int().nonnegative(),
-}));
+});
+
+const matches = z.array(matchSchema);
 
 const teams = z.array(z.object({
   code: z.string(),

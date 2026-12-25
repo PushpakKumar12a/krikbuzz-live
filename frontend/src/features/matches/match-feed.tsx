@@ -1,7 +1,7 @@
 "use client";
 
 import { Radio, RefreshCw, WifiOff } from "lucide-react";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { MatchAnalytics } from "@/features/analytics/components/match-analytics";
 import { AskPanel } from "@/features/ask-match/ask-panel";
@@ -12,6 +12,12 @@ import { PredictionCard } from "@/features/predictions/prediction-card";
 import { BallMark, Deliveries } from "@/features/scorecard/deliveries";
 import { matchSummary, type Scorecard } from "@/features/scorecard/scorecard";
 import { PlayerTables } from "@/features/scorecard/tables";
+import {
+  formatLastUpdated,
+  loadCachedMatch,
+  saveCachedMatch,
+  type CachedMatchEntry,
+} from "@/lib/offline/scorecard-cache";
 import type { Ball } from "@/lib/realtime/balls";
 import { cn } from "@/lib/utils";
 import type { FeedStatus } from "@/stores/realtime.slice";
@@ -19,13 +25,14 @@ import { matchFormat, type Match } from "./data";
 import { Crest, MatchNotice } from "./shared";
 import { feedLabels, useMatchFeed } from "./use-match-feed";
 
-function Connection({ status, cached }: { status: FeedStatus; cached: boolean }) {
+function Connection({ status, cached, savedAt }: { status: FeedStatus; cached: boolean; savedAt: number | null }) {
   const connected = status === "connected";
   const Icon = connected ? Radio : status === "offline" ? WifiOff : RefreshCw;
+  const stamp = !connected && cached && savedAt ? " · Updated " + formatLastUpdated(savedAt) : "";
   return <span role="status" className={cn("flex items-center gap-1.5 text-xs font-bold",
     connected ? "text-highlight" : "text-amber-200")}>
     <Icon aria-hidden size={16} className={cn(!connected && status !== "offline" && "motion-safe:animate-spin")} />
-    {feedLabels[status]}{!connected && cached && " · Last known score"}
+    {feedLabels[status]}{!connected && cached && " · Last known score"}{stamp}
   </span>;
 }
 
@@ -114,8 +121,65 @@ function InningsView({ matchId, card }: { matchId: string; card: Scorecard }) {
   </div>;
 }
 
+export function CachedMatchView({ entry, onRetry }: { entry: CachedMatchEntry; onRetry: () => void }) {
+  const { match, ball, card, savedAt } = entry;
+  return <>
+    <section aria-label="Match updates" className="relative isolate mt-5 overflow-hidden rounded-[20px] bg-linear-to-br from-[#00362f] via-[#045a50] to-[#003b41] p-4 text-white sm:p-7">
+      <div aria-hidden className="pointer-events-none absolute -top-40 -right-28 -z-10 size-[500px] rounded-full border-[50px] border-white/4 ring-1 ring-white/5 outline-80 outline-white/2" />
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs font-bold tracking-wider text-emerald-50/85 uppercase">
+          {matchFormat(match)}{match.id === "demo" && " · Demo"} · Innings {ball.innings}
+        </p>
+        <Connection status="offline" cached savedAt={savedAt} />
+      </div>
+      <Board match={match} ball={ball} card={card} />
+    </section>
+    <div className="mt-4">
+      <MatchNotice>
+        Offline cached scorecard from {formatLastUpdated(savedAt)}. Reconnect to resume updates.
+        <Button variant="outline" onClick={onRetry}>Retry</Button>
+      </MatchNotice>
+    </div>
+    {card && <>
+      <InningsView key={ball.cycle} matchId={match.id} card={card} />
+      <MatchAnalytics key={"analytics-" + ball.cycle} card={card} oversLimit={match.overs_limit} />
+    </>}
+  </>;
+}
+
 export function MatchFeed({ match }: { match: Match }) {
   const { ball, card, status, error, retry } = useMatchFeed(match, true);
+  const [savedAt, setSavedAt] = useState<number | null>(null);
+  const [cachedFallback, setCachedFallback] = useState<CachedMatchEntry | null>(null);
+  const lastSavedKey = useRef("");
+
+  useEffect(() => {
+    if (status !== "connected" || !ball) return;
+    const count = card ? card.innings.reduce((total, side) => total + side.deliveries.length, 0) : 0;
+    const key = `${ball.cycle}:${ball.seq}:${count}`;
+    if (lastSavedKey.current === key) return;
+    lastSavedKey.current = key;
+    const timestamp = Date.now();
+    let cancelled = false;
+    void saveCachedMatch({ matchId: match.id, match, ball, card: card ?? null, savedAt: timestamp }).then(() => {
+      if (!cancelled) setSavedAt(timestamp);
+    });
+    return () => { cancelled = true; };
+  }, [status, match, ball, card]);
+
+  useEffect(() => {
+    if (ball || status !== "offline") return;
+    let cancelled = false;
+    void loadCachedMatch(match.id).then(entry => {
+      if (!cancelled && entry) setCachedFallback(entry);
+    });
+    return () => { cancelled = true; };
+  }, [ball, status, match.id]);
+
+  if (!ball && status === "offline" && cachedFallback) {
+    return <CachedMatchView entry={cachedFallback} onRetry={() => void retry()} />;
+  }
+
   return <>
     <section aria-label="Match updates" className="relative isolate mt-5 overflow-hidden rounded-[20px] bg-linear-to-br from-[#00362f] via-[#045a50] to-[#003b41] p-4 text-white sm:p-7">
       <div aria-hidden className="pointer-events-none absolute -top-40 -right-28 -z-10 size-[500px] rounded-full border-[50px] border-white/4 ring-1 ring-white/5 outline-80 outline-white/2" />
@@ -123,7 +187,7 @@ export function MatchFeed({ match }: { match: Match }) {
         <p className="text-xs font-bold tracking-wider text-emerald-50/85 uppercase">
           {matchFormat(match)}{match.id === "demo" && " · Demo"}{ball && " · Innings " + ball.innings}
         </p>
-        <Connection status={status} cached={!!ball} />
+        <Connection status={status} cached={!!ball} savedAt={savedAt} />
       </div>
       {ball ? <Board match={match} ball={ball} card={card} /> : <p className="py-8">Waiting for the score</p>}
     </section>

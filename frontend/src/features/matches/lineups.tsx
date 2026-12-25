@@ -2,11 +2,14 @@
 
 import { CalendarDays, Users } from "lucide-react";
 import Link from "next/link";
+import { useEffect, useState } from "react";
+import { useOnlineStatus } from "@/components/pwa-register";
 import { Card } from "@/components/ui/card";
 import { finals } from "@/features/dashboard/archive";
 import { Videos } from "@/features/dashboard/videos";
+import { loadCachedMatch, type CachedMatchEntry } from "@/lib/offline/scorecard-cache";
 import { matchFormat, useMatches, useTeams, type Match } from "./data";
-import { MatchFeed } from "./match-feed";
+import { CachedMatchView, MatchFeed } from "./match-feed";
 import { Crest, DataView, MatchStatus, SectionTitle } from "./shared";
 
 export function Lineups({ match }: { match?: Match }) {
@@ -42,6 +45,27 @@ export function Lineups({ match }: { match?: Match }) {
 
 export function MatchDetails({ id }: { id: string }) {
   const query = useMatches();
+  const online = useOnlineStatus();
+  const [cached, setCached] = useState<CachedMatchEntry | null>(null);
+
+  useEffect(() => {
+    if (query.data || (!query.isError && online)) return;
+    let cancelled = false;
+    void loadCachedMatch(id).then(entry => {
+      if (!cancelled) setCached(entry);
+    });
+    return () => { cancelled = true; };
+  }, [id, online, query.data, query.isError]);
+
+  useEffect(() => {
+    if (!query.isError) return;
+    const onOnline = () => { void query.refetch(); };
+    window.addEventListener("online", onOnline);
+    return () => window.removeEventListener("online", onOnline);
+  }, [query]);
+
+  const showCached = !query.data && (query.isError || !online) && cached;
+
   return (
     <div className="min-h-dvh bg-card pb-10 dark:bg-background">
       <div className="bg-[#27343a] text-white">
@@ -55,6 +79,14 @@ export function MatchDetails({ id }: { id: string }) {
         </div>
       </div>
       <div className="mx-auto w-[92%] max-w-[1360px] pt-6">
+        {showCached ? (
+          <>
+            <h1 className="text-[clamp(24px,2vw,30px)] leading-tight font-bold tracking-tight">
+              {cached.match.home_team} vs {cached.match.away_team}
+            </h1>
+            <CachedMatchView entry={cached} onRetry={() => void query.refetch()} />
+          </>
+        ) : (
         <DataView query={query} label="match details">
           {matches => {
             const match = matches.find(item => item.id === id);
@@ -86,6 +118,7 @@ export function MatchDetails({ id }: { id: string }) {
             </>;
           }}
         </DataView>
+        )}
       </div>
     </div>
   );
