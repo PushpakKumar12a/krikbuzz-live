@@ -1,5 +1,4 @@
 import { describe, expect, test } from "bun:test";
-import { formatHindiCommentary } from "@/features/commentary/hindi";
 import type { Scorecard } from "@/features/scorecard/scorecard";
 import type { Ball } from "@/lib/realtime/balls";
 import { allDeliveries, listBatters, listBowlers, projectWhatIf } from "./extras";
@@ -82,19 +81,7 @@ const card: Scorecard = {
   ],
 };
 
-describe("phase 5.4 analytics and commentary extras", () => {
-  test("formats deterministic Hindi commentary for boundaries and wickets", () => {
-    const four = formatHindiCommentary(card.innings[0].deliveries[0], card.names);
-    expect(four).toContain("चौका!");
-    expect(four).toContain("Kabir Rao");
-    expect(four).toContain("4/0");
-
-    const wicket = formatHindiCommentary(card.innings[0].deliveries[1], card.names);
-    expect(wicket).toContain("विकेट!");
-    expect(wicket).toContain("Amar Nair");
-    expect(wicket).toContain("बोल्ड");
-  });
-
+describe("phase 5.4 analytics extras", () => {
   test("lists batters and bowlers sorted by impact and flattens deliveries", () => {
     expect(allDeliveries(card)).toHaveLength(2);
     const batters = listBatters(card);

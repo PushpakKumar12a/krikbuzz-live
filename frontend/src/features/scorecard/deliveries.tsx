@@ -1,7 +1,6 @@
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { formatHindiCommentary } from "@/features/commentary/hindi";
 import { useCommentary } from "@/features/commentary/use-commentary";
 import type { Ball } from "@/lib/realtime/balls";
 import { cn } from "@/lib/utils";
@@ -44,33 +43,12 @@ export function Deliveries({
   card: Scorecard;
 }) {
   const [count, setCount] = useState(12);
-  const [lang, setLang] = useState<"en" | "hi">("en");
   const firstSeq = side.deliveries[0]?.seq;
   const { commentary, isLoading, isError, retry } = useCommentary(matchId, firstSeq);
   const events = side.deliveries.slice(-count).reverse();
 
   return <Card className="gap-0 rounded-2xl border border-border py-0 ring-0">
-    <div className="flex items-center justify-between gap-2 border-b border-border px-3 py-2 sm:px-5">
-      <div role="group" aria-label="Commentary language" className="flex rounded-lg bg-muted p-0.5 text-[11px] font-bold">
-        <button
-          type="button"
-          aria-pressed={lang === "en"}
-          onClick={() => setLang("en")}
-          className="rounded-md px-2.5 py-1 text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-xs"
-        >
-          EN
-        </button>
-        <button
-          type="button"
-          aria-pressed={lang === "hi"}
-          onClick={() => setLang("hi")}
-          className="rounded-md px-2.5 py-1 text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-xs"
-        >
-          HI
-        </button>
-      </div>
-    </div>
-    {(isLoading || isError) && lang === "en" && (
+    {(isLoading || isError) && (
       <div
         role="status"
         className="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/40 px-4 py-2 text-xs text-muted-foreground"
@@ -87,7 +65,6 @@ export function Deliveries({
       {events.map(ball => {
         const previous = ball.score.legal_balls - Number(ball.legal);
         const line = commentary[ball.seq];
-        const hindiText = lang === "hi" ? formatHindiCommentary(ball, card.names) : null;
         return <li key={ball.seq} className="flex items-start gap-3 px-3 py-3.5 sm:px-5">
           <span className="mt-1.5 w-7 shrink-0 text-xs font-bold text-muted-foreground tabular-nums">
             {ball.over - 1}.{previous % 6 + 1}
@@ -96,14 +73,7 @@ export function Deliveries({
           <div className="min-w-0 grow">
             <p className="text-[13px] font-semibold">{card.names[ball.bowler_id]} to {card.names[ball.striker_id]}</p>
             <p className="mt-0.5 text-xs text-muted-foreground">{description(ball, card.names)}</p>
-            {hindiText ? (
-              <p className="mt-1 flex flex-wrap items-baseline gap-1.5 text-xs leading-snug text-foreground">
-                <span className="shrink-0 rounded bg-muted px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-muted-foreground">
-                  HI · Rule
-                </span>
-                <span className="wrap-anywhere">{hindiText}</span>
-              </p>
-            ) : line && (
+            {line && (
               <p className="mt-1 flex flex-wrap items-baseline gap-1.5 text-xs leading-snug text-foreground">
                 <span
                   className={cn(

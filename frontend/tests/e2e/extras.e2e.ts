@@ -24,7 +24,7 @@ const balls = [
   },
 ];
 
-test("hindi commentary without innings audio, rewind, player comparison and what-if work together", async ({ page, isMobile }) => {
+test("ball-by-ball omits audio and language toggles while rewind, compare and what-if work", async ({ page, isMobile }) => {
   await page.route("**/api/matches", route => route.fulfill({ json: [{
     id: "demo", home_team: "Mumbai Breakers", away_team: "Bengaluru Blaze",
     status: "live", last_seq: 2, overs_limit: 20,
@@ -47,10 +47,9 @@ test("hindi commentary without innings audio, rewind, player comparison and what
   await page.goto("/matches/demo");
 
   if (isMobile) await page.getByRole("button", { name: "Ball by ball" }).click();
-  await page.getByRole("button", { name: "HI", exact: true }).click();
-  const feed = page.getByRole("list", { name: "Ball-by-ball feed" });
-  await expect(feed).toContainText("HI · Rule");
-  await expect(feed).toContainText("चौका!");
+  await expect(page.getByRole("list", { name: "Ball-by-ball feed" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "HI", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "EN", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Play commentary" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Audio", exact: true })).toHaveCount(0);
 
