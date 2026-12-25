@@ -65,13 +65,27 @@ def test_database_ca_rejects_missing_hostname_verification() -> None:
     [
         "postgresql://remote.example/db?sslmode=disable",
         "postgresql://remote.example/db?sslmode=require&sslrootcert=ca.crt",
-        "postgresql://test.pooler.supabase.com:6543/postgres",
         "https://example.org",
     ],
 )
 def test_invalid_database_url(url: str) -> None:
     with pytest.raises(ValueError):
         database_url(Settings(_env_file=None, database_url=url))
+
+
+def test_supabase_transaction_pooler_disables_prepared_cache() -> None:
+    from sqlalchemy.pool import NullPool
+
+    url = (
+        "postgresql://user:pass@aws-0-ap-south-1.pooler.supabase.com:6543/postgres?sslmode=require"
+    )
+    settings = Settings(_env_file=None, database_url=url)
+    with patch("app.database.session.create_async_engine") as engine:
+        create_engine(settings)
+        kwargs = engine.call_args.kwargs
+        assert kwargs["poolclass"] is NullPool
+        assert kwargs["connect_args"]["statement_cache_size"] == 0
+        assert kwargs["connect_args"]["prepared_statement_cache_size"] == 0
 
 
 def test_matches_without_database(monkeypatch: pytest.MonkeyPatch) -> None:
