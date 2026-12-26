@@ -258,7 +258,7 @@ export function TopStories() {
       <div className="mb-3 flex items-center justify-between gap-2">
         <h2 className={heading}>Top Stories</h2>
         <Link
-          href="/archive"
+          href="/news"
           className="inline-flex items-center gap-0.5 text-sm font-bold text-primary hover:underline dark:text-highlight"
         >
           See all <ChevronRight size={15} aria-hidden />
@@ -365,7 +365,8 @@ const primaryQuickLinks = [
   ["Match Schedule", "/matches"],
   ["Team Squads", "/teams"],
   ["Match Archive", "/archive"],
-  ["Video Highlights", "#videos"],
+  ["Cricket News", "/news"],
+  ["Video Highlights", "/videos"],
 ] as const;
 
 const extraQuickLinks = [

@@ -47,8 +47,8 @@ const bottomItems = [
   { key: "home", label: "Home", href: "/" },
   { key: "matches", label: "Matches", href: "/matches" },
   { key: "series", label: "Series", href: "/archive" },
-  { key: "videos", label: "Videos", href: "/#videos" },
-  { key: "news", label: "News", href: "/#featured" },
+  { key: "videos", label: "Videos", href: "/videos" },
+  { key: "news", label: "News", href: "/news" },
 ] as const;
 
 export function MobileBottomNav() {
@@ -58,6 +58,8 @@ export function MobileBottomNav() {
     if (key === "home") return pathname === "/";
     if (key === "matches") return pathname === "/matches" || pathname.startsWith("/matches/");
     if (key === "series") return pathname === "/archive";
+    if (key === "videos") return pathname === "/videos";
+    if (key === "news") return pathname === "/news";
     return false;
   }
 
@@ -213,6 +215,7 @@ export function MobileMenuDrawer({
         label: "News",
         icon: <Newspaper size={19} aria-hidden className="shrink-0 text-foreground/80" />,
         links: [
+          { label: "All news & reports", href: "/news" },
           { label: "Match Coverage", href: "/#featured" },
           { label: "Match reports", href: "/archive" },
           { label: "Latest ICC news", href: icc + "/news", external: true },
@@ -233,6 +236,7 @@ export function MobileMenuDrawer({
         label: "Videos",
         icon: <Video size={19} aria-hidden className="shrink-0 text-foreground/80" />,
         links: [
+          { label: "All videos", href: "/videos" },
           { label: "Featured videos", href: "/#videos" },
           { label: "All ICC videos", href: icc + "/videos", external: true },
         ],

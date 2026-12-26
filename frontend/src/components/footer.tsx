@@ -21,8 +21,9 @@ const columns: { title: string; links: FooterLink[] }[] = [
     title: "Explore",
     links: [
       { label: "Match Coverage", href: "/#featured" },
+      { label: "Cricket News", href: "/news" },
+      { label: "Video Highlights", href: "/videos" },
       { label: "By the Numbers", href: "/#numbers" },
-      { label: "Video Highlights", href: "/#videos" },
       { label: "Account Settings", href: "/settings" },
     ],
   },

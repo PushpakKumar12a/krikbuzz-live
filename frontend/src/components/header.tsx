@@ -60,6 +60,7 @@ function Navigation() {
       }))} />
       <Menu label="Team" items={[{ label: "All teams", href: "/teams" }]} />
       <Menu label="News" items={[
+        { label: "All news & reports", href: "/news" },
         { label: "Featured", href: "/#featured" },
         { label: "Match reports", href: "/archive" },
         { label: "Latest ICC news", href: icc + "/news" },
@@ -67,6 +68,7 @@ function Navigation() {
       <Link className={navStyle} aria-current={pathname === "/matches" ? "page" : undefined} href="/matches">Schedule</Link>
       <Link className={navStyle} aria-current={pathname === "/archive" ? "page" : undefined} href="/archive">Archive</Link>
       <Menu label="Video" items={[
+        { label: "All videos", href: "/videos" },
         { label: "Featured videos", href: "/#videos" },
         { label: "All ICC videos", href: icc + "/videos" },
       ]} />

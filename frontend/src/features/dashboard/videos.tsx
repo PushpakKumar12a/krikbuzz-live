@@ -1,7 +1,8 @@
-import { ArrowUpRight, ChevronRight, Play } from "lucide-react";
+import { ChevronRight, Play } from "lucide-react";
 import Image from "next/image";
+import Link from "next/link";
 import { cn } from "@/lib/utils";
-import { finals, icc } from "./archive";
+import { finals } from "./archive";
 
 export function Videos({ sidebar = false }: { sidebar?: boolean }) {
   return (
@@ -10,17 +11,17 @@ export function Videos({ sidebar = false }: { sidebar?: boolean }) {
         <h2 className={cn("font-bold tracking-tight", sidebar ? "text-lg font-extrabold" : "text-[22px]")}>
           {sidebar ? "Videos" : "Featured videos"}
         </h2>
-        <a
+        <Link
           className={cn(
-            "flex items-center font-semibold hover:underline",
+            "flex items-center gap-0.5 font-bold hover:underline",
             sidebar
-              ? "gap-0.5 text-xs font-bold text-primary dark:text-highlight"
-              : "gap-1 text-sm text-emerald-700 dark:text-emerald-300",
+              ? "text-xs text-primary dark:text-highlight"
+              : "text-sm text-emerald-700 dark:text-emerald-300",
           )}
-          href={icc + "/videos"}
+          href="/videos"
         >
-          {sidebar ? <>See all <ChevronRight size={14} aria-hidden /></> : <>ICC videos <ArrowUpRight size={15} aria-hidden /></>}
-        </a>
+          See all <ChevronRight size={sidebar ? 14 : 15} aria-hidden />
+        </Link>
       </div>
       <div className={cn("grid gap-5", !sidebar && "sm:grid-cols-3")}>
         {finals.slice(0, sidebar ? 2 : 3).map(final => (
