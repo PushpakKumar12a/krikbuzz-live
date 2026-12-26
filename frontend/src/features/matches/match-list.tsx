@@ -14,9 +14,9 @@ import { matchFormat, matchPath, useMatches, type Match } from "./data";
 import { Crest, DataView, MatchNotice, MatchStatus } from "./shared";
 
 const topTabs = [
-  ["live", "Live Cricket Score"],
-  ["schedule", "Cricket Schedule"],
-  ["results", "Match Results"],
+  ["live", "Live Cricket Score", "Live"],
+  ["schedule", "Cricket Schedule", "Schedule"],
+  ["results", "Match Results", "Results"],
 ] as const;
 
 type TopTab = (typeof topTabs)[number][0];
@@ -288,13 +288,14 @@ export function MatchList() {
                 aria-label="Match views"
                 className="grid grid-cols-3 border-b border-border"
               >
-                {topTabs.map(([key, label]) => {
+                {topTabs.map(([key, label, shortLabel]) => {
                   const selected = tab === key;
                   return (
                     <button
                       key={key}
                       type="button"
                       role="tab"
+                      aria-label={label}
                       aria-selected={selected}
                       onClick={() => {
                         setTab(key);
@@ -302,13 +303,14 @@ export function MatchList() {
                         setSelectedDate(todayKey);
                       }}
                       className={cn(
-                        "cursor-pointer border-b-[3px] px-3 py-4 text-center text-sm font-bold whitespace-nowrap transition-colors sm:px-5 sm:text-base",
+                        "min-w-0 cursor-pointer border-b-[3px] px-2 py-3.5 text-center text-sm font-bold whitespace-nowrap transition-colors sm:px-5 sm:py-4 sm:text-base",
                         selected
                           ? "border-primary text-foreground dark:border-highlight"
                           : "border-transparent text-muted-foreground hover:text-foreground",
                       )}
                     >
-                      {label}
+                      <span className="sm:hidden">{shortLabel}</span>
+                      <span className="hidden sm:inline">{label}</span>
                     </button>
                   );
                 })}
@@ -375,7 +377,7 @@ export function MatchList() {
               <div
                 role="group"
                 aria-label="Match format"
-                className="flex flex-wrap items-center gap-2.5 px-4 py-3.5 sm:px-5"
+                className="flex items-center gap-2 overflow-x-auto px-3.5 py-3 [scrollbar-width:none] sm:flex-wrap sm:gap-2.5 sm:px-5 sm:py-3.5"
               >
                 <button
                   type="button"
@@ -384,7 +386,7 @@ export function MatchList() {
                     setFormat("all");
                     setSearch("");
                   }}
-                  className="mr-1 cursor-pointer border-r border-border pr-3.5 text-[13px] font-bold text-primary enabled:hover:underline disabled:cursor-default disabled:text-muted-foreground/60 dark:text-highlight"
+                  className="mr-0.5 shrink-0 cursor-pointer border-r border-border pr-3 text-xs font-bold whitespace-nowrap text-primary enabled:hover:underline disabled:cursor-default disabled:text-muted-foreground/60 sm:mr-1 sm:pr-3.5 sm:text-[13px] dark:text-highlight"
                 >
                   Reset
                 </button>
@@ -395,7 +397,7 @@ export function MatchList() {
                     aria-pressed={format === value}
                     onClick={() => setFormat(value)}
                     className={cn(
-                      "cursor-pointer rounded-full border px-4 py-1.5 text-[13px] font-bold transition-colors",
+                      "shrink-0 cursor-pointer rounded-full border px-3 py-1.5 text-xs font-bold whitespace-nowrap transition-colors sm:px-4 sm:text-[13px]",
                       format === value
                         ? "border-primary bg-primary/10 text-primary dark:border-highlight dark:text-highlight"
                         : "border-border bg-card text-muted-foreground hover:text-foreground",

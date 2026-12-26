@@ -43,6 +43,15 @@ function polar(cx: number, cy: number, r: number, angleDeg: number) {
   return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
 }
 
+function boundaryDistance(originY: number, centerY: number, fieldRadius: number, angleDeg: number) {
+  const rad = ((angleDeg - 90) * Math.PI) / 180;
+  const dy = Math.sin(rad);
+  const fy = originY - centerY;
+  const b = 2 * fy * dy;
+  const c = fy * fy - fieldRadius * fieldRadius;
+  return (-b + Math.sqrt(Math.max(0, b * b - 4 * c))) / 2;
+}
+
 function wedgePath(cx: number, cy: number, r: number, startAngle: number, endAngle: number) {
   const p1 = polar(cx, cy, r, startAngle);
   const p2 = polar(cx, cy, r, endAngle);
@@ -121,7 +130,14 @@ function SpikeField({
 
         {mode === "spike" &&
           spatial.spikes.map(spike => {
-            const tip = polar(90, 76, spike.radius, spike.angleDeg);
+            const maxDist = boundaryDistance(76, 90, 80.5, spike.angleDeg);
+            const scale =
+              spike.bucket === "6"
+                ? 1
+                : spike.bucket === "4"
+                  ? 0.96
+                  : Math.min(0.84, spike.radius / 82);
+            const tip = polar(90, 76, maxDist * scale, spike.angleDeg);
             const meta = runFilters.find(f => f.key === spike.bucket)!;
             const highlighted = active === "all" || active === spike.bucket;
             return (
@@ -184,8 +200,8 @@ function BatterPanel({
       </div>
 
       <div className="grid flex-1 items-center gap-4 p-4 sm:grid-cols-[minmax(112px,1fr)_auto_auto] sm:p-5">
-        <div className="space-y-3">
-          <div>
+        <div className="grid grid-cols-2 gap-x-4 gap-y-2.5 sm:block sm:space-y-3">
+          <div className="col-span-2 sm:col-span-1">
             <p className="text-[10px] font-bold tracking-wider text-muted-foreground uppercase">
               Productive zone
             </p>

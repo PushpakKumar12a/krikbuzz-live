@@ -38,7 +38,7 @@ function Composer({ id, token, live, receive, onReact }: {
         className="h-10 flex-1 rounded-xl bg-muted/40 px-3" autoComplete="off"
         placeholder={live ? "Say something…" : "Waiting for chat…"}
         value={form.draft} onChange={e => form.edit(e.target.value)} />
-      <ReactionPickerButton onReact={onReact} />
+      <ReactionPickerButton onReact={onReact} shiftForSend />
       <Button type="submit" disabled={!ready} aria-label="Send message" className="size-10 rounded-xl">
         <Send aria-hidden />
       </Button>

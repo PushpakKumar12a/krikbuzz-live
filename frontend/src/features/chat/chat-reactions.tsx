@@ -87,8 +87,10 @@ export function useReactionBubbles(containerRef: RefObject<HTMLElement | null>) 
 
 export function ReactionPickerButton({
   onReact,
+  shiftForSend = false,
 }: {
   onReact: (emoji: string, button: HTMLButtonElement) => void;
+  shiftForSend?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -115,15 +117,16 @@ export function ReactionPickerButton({
         <div
           role="group"
           aria-label="Emoji reactions"
-          className="absolute right-0 bottom-full z-40 mb-2 grid w-max grid-cols-4 gap-1.5 rounded-2xl border border-border bg-card p-2 shadow-xl"
+          className={`absolute bottom-full z-40 mb-3 flex w-max max-w-[calc(100vw-3rem)] items-center gap-0.5 rounded-full bg-white/95 p-1.5 shadow-[0_14px_36px_-8px_rgba(0,0,0,0.22),0_4px_12px_rgba(0,0,0,0.08)] ring-1 ring-black/8 backdrop-blur-xl duration-150 animate-in fade-in-0 zoom-in-95 slide-in-from-bottom-2 sm:gap-1 dark:bg-card/92 dark:shadow-[0_16px_40px_-8px_rgba(0,0,0,0.6)] dark:ring-white/12 ${shiftForSend ? "-right-12" : "right-0"}`}
         >
           {chatReactions.map(([key, emoji, label]) => (
             <button
               key={key}
               type="button"
+              title={label}
               aria-label={`React with ${label}`}
               onClick={e => onReact(emoji, e.currentTarget)}
-              className="grid size-10 cursor-pointer place-items-center rounded-xl border border-transparent bg-muted/60 text-xl leading-none transition hover:scale-110 hover:border-accent hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:scale-90"
+              className="grid size-8.5 shrink-0 cursor-pointer place-items-center rounded-full text-[20px] leading-none transition-all duration-150 ease-out hover:-translate-y-1 hover:scale-125 hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-ring active:translate-y-0 active:scale-95 motion-reduce:transition-none min-[360px]:size-9 min-[360px]:text-[21px] sm:size-10 sm:text-[22px] dark:hover:bg-highlight/15"
             >
               <span aria-hidden>{emoji}</span>
             </button>
@@ -136,9 +139,13 @@ export function ReactionPickerButton({
         aria-expanded={open}
         aria-haspopup="true"
         onClick={() => setOpen(current => !current)}
-        className="grid size-10 cursor-pointer place-items-center rounded-xl border border-border bg-muted/50 text-foreground transition hover:border-accent hover:bg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:scale-95"
+        className={
+          open
+            ? "grid size-10 cursor-pointer place-items-center rounded-xl border border-primary/20 bg-primary text-primary-foreground shadow-md shadow-primary/25 transition active:scale-95 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring dark:border-highlight/30 dark:bg-highlight dark:text-secondary-foreground dark:shadow-highlight/20"
+            : "grid size-10 cursor-pointer place-items-center rounded-xl border border-border/80 bg-card text-muted-foreground shadow-xs transition hover:border-primary/40 hover:bg-primary/5 hover:text-primary focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:scale-95 dark:hover:border-highlight/40 dark:hover:bg-highlight/10 dark:hover:text-highlight"
+        }
       >
-        <SmilePlus aria-hidden className="size-5 text-accent" />
+        <SmilePlus aria-hidden className="size-[19px] stroke-[2]" />
       </button>
     </div>
   );
