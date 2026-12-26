@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { LiveStats } from "@/features/analytics/components/live-stats";
 import { MatchAnalytics } from "@/features/analytics/components/match-analytics";
 import { AskPanel } from "@/features/ask-match/ask-panel";
 import { FanChat } from "@/features/chat/fan-chat";
@@ -12,6 +13,7 @@ import { InningsSummaries } from "@/features/commentary/innings-summaries";
 import { FanBar } from "@/features/fan-polls/fan-bar";
 import { PredictionCard } from "@/features/predictions/prediction-card";
 import { BallMark, Deliveries } from "@/features/scorecard/deliveries";
+import { LiveCrease } from "@/features/scorecard/live-crease";
 import { matchSummary, type Scorecard } from "@/features/scorecard/scorecard";
 import { PlayerTables } from "@/features/scorecard/tables";
 import {
@@ -23,6 +25,9 @@ import {
 import type { Ball } from "@/lib/realtime/balls";
 import { cn } from "@/lib/utils";
 import type { FeedStatus } from "@/stores/realtime.slice";
+import { Videos } from "@/features/dashboard/videos";
+import { Lineups } from "./lineups";
+import { MatchCoverage } from "./match-coverage";
 import { matchFormat, type Match } from "./data";
 import { Crest, MatchNotice } from "./shared";
 import { feedLabels, useMatchFeed } from "./use-match-feed";
@@ -86,45 +91,87 @@ function Board({ match, ball, card }: { match: Match; ball: Ball; card?: Scoreca
   </>;
 }
 
-function InningsView({ matchId, card }: { matchId: string; card: Scorecard }) {
-  const [first, setFirst] = useState(false);
-  const [showBalls, setShowBalls] = useState(false);
-  const index = first ? 0 : card.innings.length - 1;
-  const side = card.innings[index];
-  return <div className="mt-5">
-    <div className="flex flex-wrap items-center justify-between gap-3">
-      <div role="group" aria-label="Innings" className="flex rounded-xl bg-muted p-1">
-        {card.innings.map((innings, i) => (
-          <button key={innings.team} aria-pressed={index === i} onClick={() => setFirst(i === 0 && card.innings.length > 1)}
-            className="rounded-lg px-3 py-2 text-sm font-semibold text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-sm">
-            {innings.team} · {i ? "2nd" : "1st"} innings
+const matchTabs = [
+  ["live", "Live"],
+  ["scorecard", "Scorecard"],
+  ["commentary", "Commentary"],
+  ["stats", "Live Stats"],
+  ["xi", "Playing XI"],
+  ["analytics", "Analytics"],
+] as const;
+
+type MatchTab = (typeof matchTabs)[number][0];
+
+function MatchTabBar({
+  active,
+  onSelect,
+}: {
+  active: MatchTab;
+  onSelect: (tab: MatchTab) => void;
+}) {
+  return (
+    <nav
+      aria-label="Match views"
+      className="mt-4 overflow-x-auto border-b border-border [scrollbar-width:none]"
+    >
+      <div className="flex min-w-max gap-5 sm:gap-7">
+        {matchTabs.map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={active === key}
+            onClick={() => onSelect(key)}
+            className={cn(
+              "shrink-0 cursor-pointer border-b-[3px] border-transparent py-3 text-sm font-bold whitespace-nowrap transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring sm:text-[15px]",
+              active === key
+                ? "border-primary text-primary dark:border-highlight dark:text-highlight"
+                : "text-muted-foreground hover:text-foreground",
+            )}
+          >
+            {label}
           </button>
         ))}
       </div>
-      <a href="#squads" className="text-sm font-semibold text-accent hover:underline">Squads ↓</a>
+    </nav>
+  );
+}
+
+function InningsPicker({
+  card,
+  index,
+  onSelect,
+}: {
+  card: Scorecard;
+  index: number;
+  onSelect: (index: number) => void;
+}) {
+  if (card.innings.length < 2) return null;
+  return (
+    <div role="group" aria-label="Innings" className="mt-4 flex w-fit rounded-xl bg-muted p-1">
+      {card.innings.map((innings, i) => (
+        <button
+          key={innings.team}
+          type="button"
+          aria-pressed={index === i}
+          onClick={() => onSelect(i)}
+          className="rounded-lg px-3 py-1.5 text-sm font-semibold text-muted-foreground aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-sm"
+        >
+          {innings.team} · {i ? "2nd" : "1st"} innings
+        </button>
+      ))}
     </div>
-    <div className="mt-4 flex gap-6 border-b border-border lg:hidden">
-      {["Scorecard", "Ball by ball"].map((label, i) => <button key={label} aria-pressed={showBalls === !!i}
-        onClick={() => setShowBalls(!!i)}
-        className="border-b-[3px] border-transparent py-3 text-sm font-bold text-muted-foreground aria-pressed:border-emerald-600 aria-pressed:text-accent">
-        {label}
-      </button>)}
-    </div>
-    <div className="mt-4 grid items-start gap-6 lg:grid-cols-[minmax(0,1.65fr)_minmax(360px,1fr)]">
-      <section className={cn("min-w-0 lg:block", showBalls && "hidden")}>
-        <h2 className="mb-4 hidden text-xl font-bold tracking-tight lg:block">Scorecard</h2>
-        <PlayerTables card={card} side={side} />
-      </section>
-      <section className={cn("min-w-0 lg:block", !showBalls && "hidden")}>
-        <h2 className="mb-4 hidden text-xl font-bold tracking-tight lg:block">Ball by ball</h2>
-        <Deliveries key={index} matchId={matchId} side={side} card={card} />
-      </section>
-    </div>
-  </div>;
+  );
 }
 
 export function CachedMatchView({ entry, onRetry }: { entry: CachedMatchEntry; onRetry: () => void }) {
   const { match, ball, card, savedAt } = entry;
+  const [tab, setTab] = useState<MatchTab>("live");
+  const [pickedInnings, setPickedInnings] = useState<number | null>(null);
+  const inningsIndex =
+    pickedInnings !== null && card?.innings[pickedInnings]
+      ? pickedInnings
+      : (card?.innings.length ?? 1) - 1;
+  const side = card?.innings[inningsIndex];
   return <>
     <section aria-label="Match updates" className="relative isolate mt-5 overflow-hidden rounded-[20px] bg-linear-to-br from-[#00362f] via-[#045a50] to-[#003b41] p-4 text-white sm:p-7">
       <div aria-hidden className="pointer-events-none absolute -top-40 -right-28 -z-10 size-[500px] rounded-full border-[50px] border-white/4 ring-1 ring-white/5 outline-80 outline-white/2" />
@@ -136,21 +183,32 @@ export function CachedMatchView({ entry, onRetry }: { entry: CachedMatchEntry; o
       </div>
       <Board match={match} ball={ball} card={card} />
     </section>
+    <MatchTabBar active={tab} onSelect={setTab} />
     <div className="mt-4">
       <MatchNotice>
         Offline cached scorecard from {formatLastUpdated(savedAt)}. Reconnect to resume updates.
         <Button variant="outline" onClick={onRetry}>Retry</Button>
       </MatchNotice>
     </div>
-    {card && <>
-      <InningsView key={ball.cycle} matchId={match.id} card={card} />
-      <MatchAnalytics key={"analytics-" + ball.cycle} card={card} oversLimit={match.overs_limit} />
+    {tab === "xi" ? (
+      <section aria-label="Playing XI" className="mt-2"><Lineups match={match} /></section>
+    ) : card && side && <>
+      {tab !== "analytics" && (
+        <InningsPicker card={card} index={inningsIndex} onSelect={setPickedInnings} />
+      )}
+      {tab === "live" && <LiveCrease card={card} side={side} />}
+      {tab === "scorecard" && <div className="mt-4"><PlayerTables card={card} side={side} /></div>}
+      {tab === "commentary" && <div className="mt-4"><Deliveries key={inningsIndex} matchId={match.id} side={side} card={card} /></div>}
+      {tab === "stats" && <LiveStats card={card} side={side} />}
+      {tab === "analytics" && <MatchAnalytics key={"analytics-" + ball.cycle} card={card} oversLimit={match.overs_limit} />}
     </>}
   </>;
 }
 
 export function MatchFeed({ match }: { match: Match }) {
   const { ball, card, status, error, retry } = useMatchFeed(match, true);
+  const [tab, setTab] = useState<MatchTab>("live");
+  const [pickedInnings, setPickedInnings] = useState<number | null>(null);
   const [savedAt, setSavedAt] = useState<number | null>(null);
   const [cachedFallback, setCachedFallback] = useState<CachedMatchEntry | null>(null);
   const lastSavedKey = useRef("");
@@ -182,48 +240,98 @@ export function MatchFeed({ match }: { match: Match }) {
     return <CachedMatchView entry={cachedFallback} onRetry={() => void retry()} />;
   }
 
-  return <>
-    <section aria-label="Match updates" className="relative isolate mt-5 overflow-hidden rounded-[20px] bg-linear-to-br from-[#00362f] via-[#045a50] to-[#003b41] p-4 text-white sm:p-7">
-      <div aria-hidden className="pointer-events-none absolute -top-40 -right-28 -z-10 size-[500px] rounded-full border-[50px] border-white/4 ring-1 ring-white/5 outline-80 outline-white/2" />
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs font-bold tracking-wider text-emerald-50/85 uppercase">
-          {matchFormat(match)}{match.id === "demo" && " · Demo"}{ball && " · Innings " + ball.innings}
-        </p>
-        <Connection status={status} cached={!!ball} savedAt={savedAt} />
-      </div>
-      {ball ? <Board match={match} ball={ball} card={card} /> : <p className="py-8">Waiting for the score</p>}
-    </section>
-    {ball && <FanBar key={match.id + ":" + ball.cycle}
-      id={match.id} cycle={ball.cycle} innings={ball.innings} over={ball.over}
-      home={match.home_team} away={match.away_team} closed={!!ball.result} />}
-    {ball && <InningsSummaries id={match.id} cycle={ball.cycle} inningsComplete={ball.innings_complete} />}
-    <div className="mt-4 grid gap-4 md:grid-cols-[minmax(0,1.65fr)_minmax(315px,1fr)] lg:gap-6">
-      {ball ? <PredictionCard id={match.id} cycle={ball.cycle} innings={ball.innings} over={ball.over}
-        connected={status === "connected"} endedEarly={ball.innings_complete && ball.over < match.overs_limit} /> :
-        <MatchNotice>Waiting for the next prediction window…</MatchNotice>}
-      <FanChat id={match.id} />
-    </div>
-    {ball && <AskPanel id={match.id} />}
-    {card && ball ? <>
-      <InningsView key={ball.cycle} matchId={match.id} card={card} />
-      <MatchAnalytics key={"analytics-" + ball.cycle} card={card} oversLimit={match.overs_limit} />
-    </> :
-      <div className="mt-5">{error ? <MatchNotice>
-        Scorecard unavailable.
-        <Button variant="outline" onClick={() => retry()}>Retry scorecard</Button>
-      </MatchNotice> : <Card role="status" className="gap-3 rounded-[18px] border border-border p-5 ring-0">
-        <span className="text-sm font-medium text-muted-foreground">Loading scorecard…</span>
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,1.65fr)_minmax(360px,1fr)]">
-          <div className="space-y-2.5">
-            <Skeleton className="h-8 w-full rounded-lg" />
-            <Skeleton className="h-8 w-full rounded-lg" />
-            <Skeleton className="h-8 w-3/4 rounded-lg" />
-          </div>
-          <div className="space-y-2.5">
-            <Skeleton className="h-12 w-full rounded-xl" />
-            <Skeleton className="h-12 w-full rounded-xl" />
-          </div>
+  const inningsIndex =
+    pickedInnings !== null && card?.innings[pickedInnings]
+      ? pickedInnings
+      : (card?.innings.length ?? 1) - 1;
+  const side = card?.innings[inningsIndex];
+
+  const loadingCard = (
+    <div className="mt-5">{error ? <MatchNotice>
+      Scorecard unavailable.
+      <Button variant="outline" onClick={() => retry()}>Retry scorecard</Button>
+    </MatchNotice> : <Card role="status" className="gap-3 rounded-[18px] border border-border p-5 ring-0">
+      <span className="text-sm font-medium text-muted-foreground">Loading scorecard…</span>
+      <div className="grid gap-4 lg:grid-cols-[minmax(0,1.65fr)_minmax(360px,1fr)]">
+        <div className="space-y-2.5">
+          <Skeleton className="h-8 w-full rounded-lg" />
+          <Skeleton className="h-8 w-full rounded-lg" />
+          <Skeleton className="h-8 w-3/4 rounded-lg" />
         </div>
-      </Card>}</div>}
-  </>;
+        <div className="space-y-2.5">
+          <Skeleton className="h-12 w-full rounded-xl" />
+          <Skeleton className="h-12 w-full rounded-xl" />
+        </div>
+      </div>
+    </Card>}</div>
+  );
+
+  return <div className="mt-5 grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,1fr)_288px] xl:items-start 2xl:grid-cols-[minmax(0,1fr)_312px]">
+    <div className="min-w-0">
+      <section aria-label="Match updates" className="relative isolate overflow-hidden rounded-[20px] bg-linear-to-br from-[#00362f] via-[#045a50] to-[#003b41] p-4 text-white sm:p-7">
+        <div aria-hidden className="pointer-events-none absolute -top-40 -right-28 -z-10 size-[500px] rounded-full border-[50px] border-white/4 ring-1 ring-white/5 outline-80 outline-white/2" />
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="text-xs font-bold tracking-wider text-emerald-50/85 uppercase">
+            {matchFormat(match)}{match.id === "demo" && " · Demo"}{ball && " · Innings " + ball.innings}
+          </p>
+          <Connection status={status} cached={!!ball} savedAt={savedAt} />
+        </div>
+        {ball ? <Board match={match} ball={ball} card={card} /> : <p className="py-8">Waiting for the score</p>}
+      </section>
+
+      <MatchTabBar active={tab} onSelect={setTab} />
+
+      {tab === "live" && <>
+        {card && side && <LiveCrease card={card} side={side} />}
+        {!card && loadingCard}
+        {ball && <InningsSummaries id={match.id} cycle={ball.cycle} inningsComplete={ball.innings_complete} />}
+        <div className="mt-4 grid gap-4 md:grid-cols-[minmax(0,1.5fr)_minmax(290px,1fr)] lg:gap-5">
+          <div className="flex min-w-0 flex-col gap-4">
+            {ball && <FanBar key={match.id + ":" + ball.cycle}
+              id={match.id} cycle={ball.cycle} innings={ball.innings} over={ball.over}
+              home={match.home_team} away={match.away_team} closed={!!ball.result} />}
+            {ball ? <PredictionCard id={match.id} cycle={ball.cycle} innings={ball.innings} over={ball.over}
+              connected={status === "connected"} endedEarly={ball.innings_complete && ball.over < match.overs_limit} /> :
+              <MatchNotice>Waiting for the next prediction window…</MatchNotice>}
+          </div>
+          <FanChat id={match.id} />
+        </div>
+      </>}
+
+      {tab === "scorecard" && (card && side ? <>
+        <InningsPicker card={card} index={inningsIndex} onSelect={setPickedInnings} />
+        <div className="mt-4"><PlayerTables card={card} side={side} /></div>
+      </> : loadingCard)}
+
+      {tab === "commentary" && (card && side ? <>
+        <InningsPicker card={card} index={inningsIndex} onSelect={setPickedInnings} />
+        <div className="mt-4"><Deliveries key={inningsIndex} matchId={match.id} side={side} card={card} /></div>
+      </> : loadingCard)}
+
+      {tab === "stats" && (card && side ? <>
+        <InningsPicker card={card} index={inningsIndex} onSelect={setPickedInnings} />
+        <LiveStats card={card} side={side} />
+      </> : loadingCard)}
+
+      {tab === "xi" && (
+        <section id="squads" aria-label="Playing XI" className="mt-2">
+          <Lineups match={match} />
+        </section>
+      )}
+
+      {tab === "analytics" && (card && ball ? (
+        <MatchAnalytics key={"analytics-" + ball.cycle} card={card} oversLimit={match.overs_limit} />
+      ) : loadingCard)}
+    </div>
+
+    <aside
+      aria-label="Coverage and videos"
+      className="space-y-6 xl:border-l xl:border-border xl:pl-6"
+    >
+      <MatchCoverage card={card} onSeeAll={() => setTab("analytics")} />
+      <Videos sidebar />
+    </aside>
+
+    {ball && <AskPanel id={match.id} />}
+  </div>;
 }

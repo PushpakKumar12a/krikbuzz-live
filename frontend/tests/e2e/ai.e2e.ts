@@ -15,7 +15,7 @@ const ball = {
   score: { runs: 10, wickets: 0, overs: "1.0", legal_balls: 6, target: null, current_rate: 10, required_rate: null },
 };
 
-test("ask the match, live commentary upgrades, and innings summaries render with error states", async ({ page, isMobile }) => {
+test("ask the match, live commentary upgrades, and innings summaries render with error states", async ({ page }) => {
   let stream: WebSocketRoute | undefined;
   let commentaryCalls = 0;
   let askCalls = 0;
@@ -81,7 +81,7 @@ test("ask the match, live commentary upgrades, and innings summaries render with
   await expect(summaries.getByRole("listitem")).toHaveCount(3);
 
   // Commentary shows error + retry, loads fallback, then upgrades live to AI.
-  if (isMobile) await page.getByRole("button", { name: "Ball by ball" }).click();
+  await page.getByRole("navigation", { name: "Match views" }).getByRole("button", { name: "Commentary" }).click();
   const feed = page.getByRole("list", { name: "Ball-by-ball feed" });
   await expect(page.getByText("AI commentary unavailable right now.")).toBeVisible();
   await page.getByRole("button", { name: "Retry", exact: true }).click();

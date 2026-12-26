@@ -24,7 +24,7 @@ const balls = [
   },
 ];
 
-test("ball-by-ball omits audio and language toggles while rewind, compare and what-if work", async ({ page, isMobile }) => {
+test("ball-by-ball omits audio and language toggles while rewind, compare and what-if work", async ({ page }) => {
   await page.route("**/api/matches", route => route.fulfill({ json: [{
     id: "demo", home_team: "Mumbai Breakers", away_team: "Bengaluru Blaze",
     status: "live", last_seq: 2, overs_limit: 20,
@@ -46,13 +46,15 @@ test("ball-by-ball omits audio and language toggles while rewind, compare and wh
 
   await page.goto("/matches/demo");
 
-  if (isMobile) await page.getByRole("button", { name: "Ball by ball" }).click();
+  const nav = page.getByRole("navigation", { name: "Match views" });
+  await nav.getByRole("button", { name: "Commentary" }).click();
   await expect(page.getByRole("list", { name: "Ball-by-ball feed" })).toBeVisible();
   await expect(page.getByRole("button", { name: "HI", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "EN", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Play commentary" })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Audio", exact: true })).toHaveCount(0);
 
+  await nav.getByRole("button", { name: "Analytics" }).click();
   const analytics = page.getByRole("region", { name: "Match analytics" });
   await analytics.getByRole("button", { name: "Previous ball" }).click();
   await expect(analytics).toContainText("Rewind · Ball 1 of 2");

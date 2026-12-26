@@ -124,7 +124,7 @@ function MyPicks({ match }: { match: MatchCycle }) {
 }
 
 export const PredictionResults = memo(function PredictionResults({ id, cycle }: { id: string; cycle: number }) {
-  const [open, setOpen] = useState<"board" | "mine" | null>(null);
+  const [open, setOpen] = useState<"board" | "mine" | null>("board");
   const standings = useAppSelector(state => state.realtime.standings);
   const settled = useAppSelector(state => state.realtime.settled);
   const status = useAppSelector(state => state.realtime.status);

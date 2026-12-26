@@ -8,6 +8,7 @@ import { Card } from "@/components/ui/card";
 import { finals } from "@/features/dashboard/archive";
 import { Videos } from "@/features/dashboard/videos";
 import { loadCachedMatch, type CachedMatchEntry } from "@/lib/offline/scorecard-cache";
+import { PlayerAvatar } from "@/features/scorecard/player-avatar";
 import { matchFormat, useMatches, useTeams, type Match } from "./data";
 import { CachedMatchView, MatchFeed } from "./match-feed";
 import { Crest, DataView, MatchStatus, SectionTitle } from "./shared";
@@ -27,9 +28,10 @@ export function Lineups({ match }: { match?: Match }) {
                 <h3 className="mt-6 mb-3 text-xs font-[750] tracking-[.12em] text-muted-foreground uppercase">Batting order</h3>
                 <ol>
                   {team.players.map((name, position) => (
-                    <li key={position} className="border-t border-border py-2.5 font-[550]">
-                      <span aria-hidden className="mr-5 text-sm text-muted-foreground tabular-nums">{String(position + 1).padStart(2, "0")}</span>
-                      {name}
+                    <li key={position} className="flex items-center gap-3 border-t border-border py-2.5 font-[550]">
+                      <span aria-hidden className="w-5 text-sm text-muted-foreground tabular-nums">{String(position + 1).padStart(2, "0")}</span>
+                      <PlayerAvatar name={name} size={32} />
+                      <span className="min-w-0 truncate">{name}</span>
                     </li>
                   ))}
                 </ol>
@@ -108,9 +110,8 @@ export function MatchDetails({ id }: { id: string }) {
                 <a href="#videos" className="self-center hover:underline">Featured videos</a>
               </div>
               </>}
-              <div className={live ? "mt-8 border-t border-border pt-6" : "grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(300px,1fr)]"}>
+              <div className={live ? "hidden" : "grid gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(300px,1fr)]"}>
                 <section id="squads" aria-label="Squads" className="scroll-mt-5">
-                  {live && <h2 className="text-xl font-bold">Squads</h2>}
                   <Lineups match={match} />
                 </section>
                 {!live && <aside className="pt-6 lg:border-l lg:border-border lg:pl-6"><Videos sidebar /></aside>}

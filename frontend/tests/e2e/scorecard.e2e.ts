@@ -28,7 +28,7 @@ test.beforeEach(async ({ page }) => {
     route.fulfill({ json: { cycle: 1, innings: 1, over: 2 } }));
 });
 
-test("dashboard and scorecard update from the same delivery stream", async ({ page, isMobile }) => {
+test("dashboard and scorecard update from the same delivery stream", async ({ page }) => {
   let stream: WebSocketRoute | undefined;
   let snapshots = 0;
   await page.route("**/api/matches", route => route.fulfill({ json: [match] }));
@@ -46,6 +46,8 @@ test("dashboard and scorecard update from the same delivery stream", async ({ pa
   const rail = page.getByRole("region", { name: "Match centre" });
   await expect(rail).toContainText("10/0");
   await page.getByRole("link", { name: "View match" }).click();
+  const nav = page.getByRole("navigation", { name: "Match views" });
+  await nav.getByRole("button", { name: "Scorecard" }).click();
   const batting = page.getByRole("table", { name: "Batting scorecard" });
   await expect(batting.getByRole("row", { name: /Kabir Rao/ })).toContainText("500.00");
   await expect.poll(() => stream?.url()).toContain("since=2");
@@ -56,10 +58,11 @@ test("dashboard and scorecard update from the same delivery stream", async ({ pa
   await expect(page.getByRole("region", { name: "Match updates" })).toContainText("11/0");
   await expect(batting).toContainText("500.00");
   await expect(page.getByRole("table", { name: "Bowling scorecard" })).toContainText("33.00");
-  if (isMobile) await page.getByRole("button", { name: "Ball by ball" }).click();
+  await nav.getByRole("button", { name: "Commentary" }).click();
   const feed = page.getByRole("list", { name: "Ball-by-ball feed" });
   await expect(feed.getByRole("listitem")).toHaveCount(3);
   await expect(feed.getByRole("listitem").first()).toContainText("Wide");
+  await nav.getByRole("button", { name: "Analytics" }).click();
   const analytics = page.getByRole("region", { name: "Match analytics" });
   await expect(analytics).toContainText("Estimate only");
   await expect(analytics.getByTestId("win-probability-chart")).toBeVisible();
@@ -109,7 +112,7 @@ test("live ranks, private picks and logout share the match centre", async ({ pag
   await page.getByRole("button", { name: "Log in" }).click();
   await page.getByRole("link", { name: "View match" }).click();
   const panel = page.getByRole("region", { name: "Prediction results" });
-  await panel.getByRole("button", { name: "Leaderboard" }).click();
+  await expect(panel.getByRole("button", { name: "Leaderboard" })).toHaveAttribute("aria-expanded", "true");
   await expect(panel.getByRole("img", { name: "No one on the leaderboard yet" })).toBeVisible();
   await expect(panel).toContainText("Rankings appear");
   const emptyHeight = await panel.evaluate(el => el.getBoundingClientRect().height);

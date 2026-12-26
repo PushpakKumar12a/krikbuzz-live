@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, History, Scale, SlidersHorizontal } from "lu
 import { useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { BallMark } from "@/features/scorecard/deliveries";
+import { PlayerAvatar } from "@/features/scorecard/player-avatar";
 import type { Scorecard } from "@/features/scorecard/scorecard";
 import { allDeliveries, listBatters, listBowlers, projectWhatIf } from "../utils/extras";
 
@@ -196,6 +197,18 @@ function CompareView({ card }: { card: Scorecard }) {
             </option>
           ))}
         </select>
+      </div>
+
+      <div className="flex items-center justify-between gap-3 rounded-xl border border-border bg-card px-3 py-2.5">
+        <span className="flex min-w-0 items-center gap-2 text-xs font-bold">
+          <PlayerAvatar name={left.name} size={32} />
+          <span className="truncate">{left.name}</span>
+        </span>
+        <span className="font-sport text-base font-extrabold text-muted-foreground italic">VS</span>
+        <span className="flex min-w-0 items-center justify-end gap-2 text-right text-xs font-bold">
+          <span className="truncate">{right.name}</span>
+          <PlayerAvatar name={right.name} size={32} />
+        </span>
       </div>
 
       <table className="w-full text-xs">
