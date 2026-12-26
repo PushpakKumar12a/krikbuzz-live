@@ -185,7 +185,7 @@ export const AskPanel = memo(function AskPanel({ id }: { id: string }) {
           role="dialog"
           aria-label="Ask the match"
           aria-modal="false"
-          className="fixed right-4 bottom-20 z-50 flex max-h-[min(75dvh,560px)] w-[min(calc(100vw-2rem),380px)] flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl"
+          className="fixed right-4 bottom-[calc(8.75rem+env(safe-area-inset-bottom))] z-50 flex max-h-[min(calc(100dvh-10rem),560px)] w-[min(calc(100vw-2rem),380px)] flex-col overflow-hidden rounded-2xl border border-border bg-card shadow-2xl md:bottom-20 md:max-h-[min(75dvh,560px)]"
         >
           <div className="flex items-center justify-between gap-2 bg-[#007c63] px-4 py-3 text-white dark:bg-[#004c40]">
             <div className="min-w-0">
@@ -392,7 +392,7 @@ export const AskPanel = memo(function AskPanel({ id }: { id: string }) {
         aria-label={open ? "Close Ask AI" : "Ask AI"}
         aria-expanded={open}
         onClick={() => (open ? closePopup() : setOpen(true))}
-        className="fixed right-4 bottom-4 z-50 grid size-14 place-items-center rounded-full bg-primary text-primary-foreground shadow-xl ring-2 ring-white/20 transition-transform hover:scale-105 hover:bg-primary/95 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none"
+        className="fixed right-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-50 grid size-14 place-items-center rounded-full bg-primary text-primary-foreground shadow-xl ring-2 ring-white/20 transition-transform hover:scale-105 hover:bg-primary/95 focus-visible:outline-3 focus-visible:outline-offset-2 focus-visible:outline-ring motion-reduce:transition-none md:bottom-4"
       >
         {open ? <X aria-hidden className="size-6" /> : <Sparkles aria-hidden className="size-6" />}
       </button>

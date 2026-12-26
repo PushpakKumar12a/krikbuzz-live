@@ -1,9 +1,11 @@
 "use client";
 
-import { ArrowUpRight, ChevronDown, Moon, Sun } from "lucide-react";
+import { ArrowUpRight, ChevronDown, Menu as MenuIcon, Moon, Sun } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useRef, useState } from "react";
 import { LogoMark } from "@/components/logo-mark";
+import { MobileMenuDrawer } from "@/components/mobile-nav";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { AccountMenu } from "@/features/auth/account-menu";
 import { useAccount } from "@/features/auth/session";
@@ -52,7 +54,7 @@ function Menu({ label, items }: { label: string; items: Destination[] }) {
 function Navigation() {
   const pathname = usePathname();
   return (
-    <nav aria-label="Main" className="order-last -mx-2.5 flex w-[calc(100%+1.25rem)] items-center overflow-x-auto text-sm [scrollbar-width:none] max-md:mask-r-from-[94%] max-md:pr-5 min-[720px]:justify-between min-[1160px]:order-0 min-[1160px]:mx-0 min-[1160px]:w-auto min-[1160px]:flex-1 min-[1160px]:justify-evenly min-[1250px]:text-[15px]">
+    <nav aria-label="Main" className="order-last -mx-2.5 hidden w-[calc(100%+1.25rem)] items-center overflow-x-auto text-sm [scrollbar-width:none] md:flex min-[720px]:justify-between min-[1160px]:order-0 min-[1160px]:mx-0 min-[1160px]:w-auto min-[1160px]:flex-1 min-[1160px]:justify-evenly min-[1250px]:text-[15px]">
       <Menu label="Series" items={finals.map(final => ({
         label: final.series + " " + final.date.slice(-4), href: final.report,
       }))} />
@@ -86,6 +88,8 @@ export function Header() {
   const dispatch = useAppDispatch();
   const dark = useAppSelector(state => state.preferences.theme === "dark");
   const { user } = useAccount();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuBtnRef = useRef<HTMLButtonElement>(null);
 
   function switchTheme() {
     dispatch(toggleTheme());
@@ -96,23 +100,47 @@ export function Header() {
 
   return (
     <header className="bg-[#007c63] text-white dark:bg-[#004c40]">
-      <div className="mx-auto flex w-[92%] max-w-[1360px] flex-wrap items-center justify-between gap-x-2 pt-2 min-[1160px]:h-[68px] min-[1160px]:flex-nowrap min-[1160px]:gap-x-4 min-[1160px]:pt-0">
-        <Link href="/" className="flex h-11 items-center font-sport text-[clamp(21px,6vw,30px)] max-[370px]:text-[19px] leading-none font-extrabold tracking-[-.03em] italic">
-          <LogoMark onLight={false} className="mr-1 h-[1em] w-[1.4em]" />
-          Krikbuzz{" "}<span className="ml-1 text-highlight">Live</span><span className="sr-only"> home</span>
-        </Link>
+      <div className="mx-auto flex h-14 w-[92%] max-w-[1360px] items-center justify-between gap-x-2 md:h-auto md:flex-wrap md:pt-2 min-[1160px]:h-[68px] min-[1160px]:flex-nowrap min-[1160px]:gap-x-4 min-[1160px]:pt-0">
+        <div className="flex min-w-0 items-center gap-1">
+          <button
+            ref={menuBtnRef}
+            type="button"
+            aria-label="Open menu"
+            aria-expanded={menuOpen}
+            aria-controls="mobile-menu"
+            onClick={() => setMenuOpen(true)}
+            className="grid size-9 shrink-0 place-items-center rounded-full hover:bg-black/15 focus-visible:outline-2 focus-visible:outline-white md:hidden"
+          >
+            <MenuIcon size={21} aria-hidden />
+          </button>
+          <Link href="/" className="flex h-11 items-center font-sport text-[clamp(20px,5.6vw,30px)] max-[370px]:text-[18px] leading-none font-extrabold tracking-[-.03em] italic whitespace-nowrap">
+            <LogoMark onLight={false} className="mr-1 h-[1em] w-[1.4em]" />
+            Krikbuzz{" "}<span className="ml-1 text-highlight">Live</span><span className="sr-only"> home</span>
+          </Link>
+        </div>
         <Navigation />
-        <div className="flex items-center gap-2 text-sm font-bold max-[370px]:gap-1 max-[370px]:text-xs sm:gap-4">
-          <button className="grid size-9 place-items-center rounded-full hover:bg-black/15" onClick={switchTheme}
+        <div className="flex shrink-0 items-center gap-2 text-sm font-bold max-[370px]:gap-1.5 max-[370px]:text-xs sm:gap-4">
+          <button className="grid size-8 place-items-center rounded-full hover:bg-black/15 sm:size-9" onClick={switchTheme}
             aria-label={dark ? "Switch to light theme" : "Switch to dark theme"}>
-            {dark ? <Sun size={19} /> : <Moon size={19} />}
+            {dark ? <Sun size={18} /> : <Moon size={18} />}
           </button>
           {user ? <AccountMenu /> : <>
-            <Link className="whitespace-nowrap hover:underline" href="/login">Log in</Link>
-            <Link href="/signup" className="rounded-full bg-white px-3 py-2 whitespace-nowrap text-[#00664f] hover:bg-emerald-50 sm:px-5">Sign up</Link>
+            <Link
+              className="rounded-full bg-white px-3.5 py-1.5 whitespace-nowrap text-[#00664f] hover:bg-emerald-50 md:rounded-none md:bg-transparent md:p-0 md:text-white md:hover:bg-transparent md:hover:underline"
+              href="/login"
+            >
+              Log in
+            </Link>
+            <Link
+              href="/signup"
+              className="hidden rounded-full bg-white px-5 py-2 whitespace-nowrap text-[#00664f] hover:bg-emerald-50 md:inline-flex"
+            >
+              Sign up
+            </Link>
           </>}
         </div>
       </div>
+      <MobileMenuDrawer open={menuOpen} onClose={() => setMenuOpen(false)} triggerRef={menuBtnRef} />
     </header>
   );
 }

@@ -90,7 +90,7 @@ export function PwaRegister() {
         <div
           role="region"
           aria-label="Install app"
-          className="fixed bottom-4 left-4 z-40 flex items-center gap-2 rounded-full border border-border bg-card py-1.5 pr-2 pl-3 text-sm font-semibold text-foreground shadow-lg"
+          className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] left-4 z-40 flex items-center gap-2 rounded-full border border-border bg-card py-1.5 pr-2 pl-3 text-sm font-semibold text-foreground shadow-lg md:bottom-4"
         >
           <Button size="sm" onClick={() => void install()} className="h-8 rounded-full px-3">
             <Download aria-hidden size={14} />

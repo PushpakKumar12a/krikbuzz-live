@@ -26,11 +26,22 @@ test("public match centre filters, team search, details and theme", async ({ pag
   await page.getByRole("button", { name: "Show all matches" }).click();
   await page.getByRole("link", { name: "View match" }).click();
   await expect(page.getByText("Kabir Rao")).toBeVisible();
-  await page.getByRole("button", { name: "Team", exact: true }).click();
-  await page.getByRole("menuitem", { name: "All teams" }).click();
+  if (page.viewportSize()!.width < 768) {
+    await page.getByRole("button", { name: "Open menu" }).click();
+    const drawer = page.getByRole("dialog", { name: "Menu" });
+    await drawer.getByRole("button", { name: "Teams" }).click();
+    await drawer.getByRole("link", { name: "All teams" }).click();
+  } else {
+    await page.getByRole("button", { name: "Team", exact: true }).click();
+    await page.getByRole("menuitem", { name: "All teams" }).click();
+  }
   await expect(page).toHaveURL("/teams");
   await expect(page.getByText("Ishan Varma")).toBeVisible();
-  await page.getByRole("navigation").getByText("Schedule").click();
+  if (page.viewportSize()!.width < 768) {
+    await page.getByRole("navigation", { name: "Mobile" }).getByRole("link", { name: "Matches" }).click();
+  } else {
+    await page.getByRole("navigation", { name: "Main" }).getByText("Schedule").click();
+  }
   await page.getByRole("searchbox").fill("Chennai");
   await expect(page.getByText("No matching teams in this view.")).toBeVisible();
   await page.getByRole("searchbox").fill("mumbai");
@@ -49,21 +60,38 @@ test("dashboard menus, archive filters, highlights and stats", async ({ page }) 
     { code: "MBR", name: fixture.home_team, players: ["Kabir Rao"] },
   ] }));
   await page.goto("/");
-  const nav = page.getByRole("navigation", { name: "Main" });
-  if (page.viewportSize()!.width >= 1100) {
-    for (const width of [1100, 1160, 1440]) {
-      await page.setViewportSize({ width, height: 900 });
-      expect(await nav.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
-    }
-  }
-  await expect(nav.locator("button, a")).toHaveText(["Series", "Team", "News", "Schedule", "Archive", "Video", "Rankings", "More"]);
-  for (const name of ["Series", "Team", "News", "Video", "Rankings", "More"]) {
-    const button = nav.getByRole("button", { name, exact: true });
-    await button.click();
-    await expect(page.getByRole("menu")).toBeVisible();
-    if (name === "Team") await expect(page.getByRole("menuitem", { name: fixture.home_team })).toHaveAttribute("href", "/teams#MBR");
+  if (page.viewportSize()!.width < 768) {
+    const mobileNav = page.getByRole("navigation", { name: "Mobile" });
+    await expect(mobileNav.locator("a")).toHaveText(["Home", "Matches", "Series", "Videos", "News"]);
+    const burger = page.getByRole("button", { name: "Open menu" });
+    await burger.click();
+    const drawer = page.getByRole("dialog", { name: "Menu" });
+    await expect(drawer).toBeVisible();
+    await drawer.getByLabel("Search players, teams or series").fill("mumbai");
+    await expect(drawer.getByRole("link", { name: new RegExp(fixture.home_team) }).first()).toHaveAttribute("href", "/teams#MBR");
+    await drawer.getByLabel("Search players, teams or series").fill("");
+    await drawer.getByRole("button", { name: "Teams" }).click();
+    await expect(drawer.getByRole("link", { name: fixture.home_team })).toHaveAttribute("href", "/teams#MBR");
     await page.keyboard.press("Escape");
-    await expect(button).toBeFocused();
+    await expect(drawer).toHaveCount(0);
+    await expect(burger).toBeFocused();
+  } else {
+    const nav = page.getByRole("navigation", { name: "Main" });
+    if (page.viewportSize()!.width >= 1100) {
+      for (const width of [1100, 1160, 1440]) {
+        await page.setViewportSize({ width, height: 900 });
+        expect(await nav.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+      }
+    }
+    await expect(nav.locator("button, a")).toHaveText(["Series", "Team", "News", "Schedule", "Archive", "Video", "Rankings", "More"]);
+    for (const name of ["Series", "Team", "News", "Video", "Rankings", "More"]) {
+      const button = nav.getByRole("button", { name, exact: true });
+      await button.click();
+      await expect(page.getByRole("menu")).toBeVisible();
+      if (name === "Team") await expect(page.getByRole("menuitem", { name: fixture.home_team })).toHaveAttribute("href", "/teams#MBR");
+      await page.keyboard.press("Escape");
+      await expect(button).toBeFocused();
+    }
   }
   const rail = page.getByRole("region", { name: "Match centre" });
   await expect(rail.getByRole("article")).toHaveCount(5);
@@ -82,7 +110,11 @@ test("dashboard menus, archive filters, highlights and stats", async ({ page }) 
   await page.getByRole("button", { name: "Stat for Women’s T20 World Cup" }).click();
   await expect(page.locator("#numbers")).toContainText("3/24");
   await expect(page.locator("#videos a").last()).toHaveAttribute("href", /^https:\/\/www\.icc-cricket\.com\/videos\//);
-  await nav.getByRole("link", { name: "Archive" }).click();
+  if (page.viewportSize()!.width < 768) {
+    await page.getByRole("navigation", { name: "Mobile" }).getByRole("link", { name: "Series" }).click();
+  } else {
+    await page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Archive" }).click();
+  }
   await expect(page.getByRole("heading", { name: "Match archive" })).toBeVisible();
   await expect(page.getByRole("article")).toHaveCount(4);
 });
@@ -120,7 +152,13 @@ test("signup, logout, login and expired bearer session", async ({ page }) => {
     return route.fulfill({ json: session });
   });
   await page.goto("/");
-  await page.getByRole("link", { name: "Sign up" }).click();
+  if (page.viewportSize()!.width < 768) {
+    await expect(page.locator("header").getByRole("link", { name: "Sign up" })).toBeHidden();
+    await page.getByRole("button", { name: "Open menu" }).click();
+    await page.getByRole("dialog", { name: "Menu" }).getByRole("link", { name: "Sign up" }).click();
+  } else {
+    await page.getByRole("link", { name: "Sign up" }).click();
+  }
   await page.getByRole("button", { name: "Create account" }).click();
   await expect(page.getByText("Use at least 8 characters.")).toBeVisible();
   await page.getByLabel("Name", { exact: true }).fill(user.name);

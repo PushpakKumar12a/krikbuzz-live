@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { Footer } from "@/components/footer";
 import { Header } from "@/components/header";
+import { MobileBottomNav } from "@/components/mobile-nav";
 import { PwaRegister } from "@/components/pwa-register";
 import { cn } from "@/lib/utils";
 import { AccountProvider } from "@/features/auth/session";
@@ -39,6 +40,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           {!isAuthPage && <PwaRegister />}
           <main id="main" className={isAuthPage ? "grid min-h-svh flex-1 place-items-center bg-[#f3f6fa] px-[4%] py-[22px] min-[801px]:px-[5%] min-[801px]:py-[clamp(24px,5svh,64px)] short-desktop:py-6" : pathname === "/" || pathname.startsWith("/matches/") ? "flex-1" : "mx-auto w-[92%] max-w-[1360px] flex-1 py-8"}>{children}</main>
           {!isAuthPage && <Footer reserveFabSpace={pathname.startsWith("/matches/")} />}
+          {!isAuthPage && <MobileBottomNav />}
         </div>
       </AccountProvider>
     </QueryClientProvider>
