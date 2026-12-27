@@ -15,6 +15,7 @@ from app.modules.auth.dependencies import (
 from app.modules.auth.exceptions import AuthError
 from app.modules.auth.schemas import (
     AuthResponse,
+    ConfirmSession,
     DisplayNameUpdate,
     Login,
     NewPassword,
@@ -147,6 +148,36 @@ async def refresh(request: Request, response: Response, service: Service):
                 return _unauthorized_clear(request, exc.detail)
             raise
     return _unauthorized_clear(request, "No active session")
+
+
+@router.post("/confirm-session", dependencies=[Depends(check_attempts)])
+async def confirm_session(
+    request: Request,
+    response: Response,
+    body: ConfirmSession,
+    token: Annotated[str, Depends(get_token)],
+    service: Service,
+) -> AuthResponse:
+    _check_cookie_origin(request)
+    profile = await service.current_user(token)
+    if body.refresh_token is not None:
+        raw_refresh = body.refresh_token.get_secret_value().strip()
+        if raw_refresh:
+            auth, session = await service.refresh_session(raw_refresh)
+            if auth.user.id != profile.id:
+                raise AuthError(401, "Invalid or expired session")
+            _set_auth_cookies(response, request, session)
+            return auth
+    response.set_cookie(
+        SESSION_COOKIE,
+        token,
+        max_age=body.expires_in,
+        httponly=True,
+        secure=_is_secure_request(request),
+        samesite="lax",
+        path=COOKIE_PATH,
+    )
+    return AuthResponse(token=token, user=profile)
 
 
 @router.post("/logout")

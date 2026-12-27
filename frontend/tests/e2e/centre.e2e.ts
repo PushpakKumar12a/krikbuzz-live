@@ -231,6 +231,31 @@ test("signup, logout, login and expired bearer session", async ({ page }) => {
   await expect(page.getByRole("link", { name: "Log in" })).toBeVisible();
 });
 
+test("signup confirmation message and email redirect auto-sign-in", async ({ page }) => {
+  const user = { id: "confirm-1", email: "newfan@example.com", name: "New Fan", role: "fan" };
+  await mockMatches(page);
+  await page.route("**/api/teams", route => route.fulfill({ json: [] }));
+  await page.route("**/api/auth/signup", route =>
+    route.fulfill({ status: 403, json: { detail: "Confirm your email before signing in" } }));
+  await page.goto("/signup");
+  await page.getByLabel("Name", { exact: true }).fill(user.name);
+  await page.getByLabel("Email address").fill(user.email);
+  await page.getByLabel("Password", { exact: true }).fill("strong-pass-123");
+  await page.getByRole("button", { name: "Create account" }).click();
+  await expect(page.getByRole("heading", { name: "Check your inbox" })).toBeVisible();
+  await expect(page.getByRole("status")).toContainText(`Confirmation mail has been sent to ${user.email}`);
+
+  await page.route("**/api/auth/confirm-session", route => {
+    expect(route.request().headers().authorization).toBe("Bearer email-access");
+    expect(route.request().postDataJSON()).toEqual({ refresh_token: "email-refresh", expires_in: 3600 });
+    return route.fulfill({ json: { token: "fresh-token", user } });
+  });
+  await page.goto("/#access_token=email-access&refresh_token=email-refresh&expires_in=3600&type=signup");
+  await expect(page.getByRole("status")).toContainText(`Email confirmed! You’re now signed in as ${user.name}.`);
+  await expect(page.getByRole("button", { name: user.name })).toBeVisible();
+  expect(await page.evaluate(() => window.location.hash)).toBe("");
+});
+
 test("login recovery link opens the Supabase reset flow", async ({ page }) => {
   await page.route("**/api/auth/forgot-password", route => {
     expect(route.request().postDataJSON()).toEqual({ email: "fan@example.com" });

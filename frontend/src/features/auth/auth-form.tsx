@@ -1,7 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { Eye, EyeOff } from "lucide-react";
+import { Eye, EyeOff, MailCheck } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { ApiError } from "@/lib/api";
 import { authenticate, authError, loginSchema, signupSchema, type AuthMode } from "./auth";
 import { useAccount } from "./session";
 
@@ -37,6 +38,7 @@ export function AuthForm({ mode, matchId }: { mode: AuthMode; matchId?: string }
   const router = useRouter();
   const request = useRef<AbortController | null>(null);
   const [visible, setVisible] = useState(false);
+  const [sentTo, setSentTo] = useState<string | null>(null);
   const { control, register, handleSubmit, setError, setValue, formState: { errors, isSubmitting } } =
     useForm<Fields>({ resolver: zodResolver(signup ? signupSchema : loginSchema) });
   const { field: { value: remember, onChange: setRemember } } =
@@ -64,9 +66,33 @@ export function AuthForm({ mode, matchId }: { mode: AuthMode; matchId?: string }
       signIn(session);
       router.replace(destination);
     } catch (error) {
-      if (!controller.signal.aborted) setError("root", { message: authError(error) });
+      if (controller.signal.aborted) return;
+      if (signup && error instanceof ApiError && error.status === 403) {
+        setSentTo(fields.email);
+        return;
+      }
+      setError("root", { message: authError(error) });
     }
   }
+
+  if (sentTo) return (
+    <div role="status" className="mt-6 flex flex-col items-center">
+      <div className="mb-4 grid size-14 place-items-center rounded-2xl bg-primary/10 text-primary">
+        <MailCheck className="size-7" aria-hidden />
+      </div>
+      <h1 className={heading + " mt-0!"}>Check your inbox</h1>
+      <p className="mx-auto mt-2 max-w-[34ch] text-[.98em] leading-[1.55] text-balance text-[#434b5a]">
+        Confirmation mail has been sent to{" "}
+        <strong className="font-bold text-[#0a2027]">{sentTo}</strong>. Open your email and click the activation link to finish signing in.
+      </p>
+      <Button className={submitButton} asChild>
+        <Link href={"/login" + (matchId ? "?match=" + matchId : "")}>Go to log in</Link>
+      </Button>
+      <Link href={destination} className="mt-4 text-sm font-bold text-primary underline underline-offset-[.2em]">
+        Back to match centre
+      </Link>
+    </div>
+  );
 
   if (user) return (
     <>

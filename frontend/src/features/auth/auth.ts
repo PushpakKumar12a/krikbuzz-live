@@ -38,6 +38,23 @@ export function restoreSession(signal: AbortSignal) {
   return api("auth/refresh", session, { method: "POST", signal });
 }
 
+export function confirmEmailSession(
+  token: string,
+  signal: AbortSignal,
+  refreshToken?: string | null,
+  expiresIn?: number,
+) {
+  return api("auth/confirm-session", session, {
+    method: "POST",
+    token,
+    signal,
+    body: {
+      ...(refreshToken ? { refresh_token: refreshToken } : {}),
+      ...(expiresIn && expiresIn > 0 && expiresIn <= 86400 ? { expires_in: expiresIn } : {}),
+    },
+  });
+}
+
 const logoutStatus = z.object({ status: z.literal("ok") });
 
 export function logoutSession() {

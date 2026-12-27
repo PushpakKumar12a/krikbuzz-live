@@ -57,6 +57,13 @@ class Profile(BaseModel):
     role: Literal["fan", "admin"]
 
 
+class ConfirmSession(BaseModel):
+    model_config = ConfigDict(extra="forbid", hide_input_in_errors=True)
+
+    refresh_token: SecretStr | None = None
+    expires_in: Annotated[int, Field(gt=0, le=86400)] = 3600
+
+
 class AuthResponse(BaseModel):
     token: str = Field(repr=False)
     user: Profile

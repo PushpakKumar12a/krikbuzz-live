@@ -404,3 +404,59 @@ async def promote_test_user(settings):
             assert user.role == "admin"
     finally:
         await engine.dispose()
+
+
+def test_confirm_session_sets_cookies_and_checks_identity(client, monkeypatch):
+    async def fake_user(_session, user_id, name):
+        return User(id=user_id, name=name, role="fan")
+
+    monkeypatch.setattr("app.modules.auth.service.get_or_create_user", fake_user)
+    other = {**IDENTITY, "id": str(uuid4())}
+    client.app.state.auth_client.request = AsyncMock(
+        side_effect=[
+            httpx.Response(200, json=IDENTITY),
+            httpx.Response(
+                200,
+                json={
+                    "access_token": "fresh-access",
+                    "refresh_token": "fresh-ref",
+                    "user": IDENTITY,
+                },
+            ),
+        ]
+    )
+    ok = client.post(
+        "/api/auth/confirm-session",
+        headers={**AUTH, "Origin": "http://localhost:3000"},
+        json={"refresh_token": "private-refresh", "expires_in": 3600},
+    )
+    assert ok.status_code == 200
+    assert ok.json()["token"] == "fresh-access"
+    set_cookies = ok.headers.get_list("set-cookie")
+    assert any("kb_session=fresh-access" in c and "HttpOnly" in c for c in set_cookies)
+    assert any("kb_refresh=fresh-ref" in c and "HttpOnly" in c for c in set_cookies)
+
+    client.cookies.clear()
+    client.app.state.auth_client.request = AsyncMock(
+        side_effect=[
+            httpx.Response(200, json=IDENTITY),
+            httpx.Response(
+                200,
+                json={"access_token": "other-access", "refresh_token": "other-ref", "user": other},
+            ),
+        ]
+    )
+    mismatch = client.post(
+        "/api/auth/confirm-session",
+        headers={**AUTH, "Origin": "http://localhost:3000"},
+        json={"refresh_token": "other-refresh"},
+    )
+    assert mismatch.status_code == 401
+    assert mismatch.headers.get_list("set-cookie") == []
+
+    untrusted = client.post(
+        "/api/auth/confirm-session",
+        headers={**AUTH, "Origin": "https://evil.example"},
+        json={},
+    )
+    assert untrusted.status_code == 403
