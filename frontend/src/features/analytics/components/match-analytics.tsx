@@ -156,28 +156,6 @@ export const MatchAnalytics = memo(function MatchAnalytics({
           <TrendingUp aria-hidden className="size-5 text-accent" />
           Match analytics
         </h2>
-        <div
-          role="group"
-          aria-label="Chart view"
-          className="flex rounded-xl bg-muted p-1"
-        >
-          <button
-            type="button"
-            className={pill}
-            aria-pressed={chart === "manhattan"}
-            onClick={() => setChart("manhattan")}
-          >
-            Manhattan
-          </button>
-          <button
-            type="button"
-            className={pill}
-            aria-pressed={chart === "worm"}
-            onClick={() => setChart("worm")}
-          >
-            Worm
-          </button>
-        </div>
       </div>
 
       {estimate && winSeries && (
@@ -289,95 +267,136 @@ export const MatchAnalytics = memo(function MatchAnalytics({
 
       <div className="mt-5 grid gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(280px,1fr)]">
         <div className="min-w-0">
-          <h3 className="mb-2 text-sm font-bold text-muted-foreground">
-            {chart === "manhattan"
-              ? "Runs per over (Manhattan)"
-              : "Cumulative team score (Worm)"}
-          </h3>
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-bold text-muted-foreground">
+              {chart === "manhattan"
+                ? "Runs per over (Manhattan)"
+                : "Cumulative team score (Worm)"}
+            </h3>
+            <div
+              role="group"
+              aria-label="Chart view"
+              className="flex rounded-xl bg-muted p-1"
+            >
+              <button
+                type="button"
+                className={pill}
+                aria-pressed={chart === "manhattan"}
+                onClick={() => setChart("manhattan")}
+              >
+                Manhattan
+              </button>
+              <button
+                type="button"
+                className={pill}
+                aria-pressed={chart === "worm"}
+                onClick={() => setChart("worm")}
+              >
+                Worm
+              </button>
+            </div>
+          </div>
+          {chart === "manhattan" && series.length > 8 && (
+            <p className="mb-1.5 text-[11px] font-medium text-muted-foreground sm:hidden">
+              Swipe horizontally to see all {series.length} overs →
+            </p>
+          )}
           <div
-            className="h-[260px] w-full min-w-0 rounded-xl border border-border bg-background/50 p-1.5 sm:h-[300px] sm:p-2 lg:h-[380px] xl:h-[420px]"
+            className={cn(
+              "w-full min-w-0 rounded-xl border border-border bg-background/50 p-1.5 sm:p-2",
+              chart === "manhattan" && "overflow-x-auto overscroll-x-contain",
+            )}
             data-testid={chart === "manhattan" ? "manhattan-chart" : "worm-chart"}
           >
             {chart === "manhattan" ? (
-              <BarChart
-                responsive
-                style={{ width: "100%", height: "100%" }}
-                data={series}
-                barCategoryGap="20%"
-                barGap={1}
-                margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
+              <div
+                className="h-[260px] w-full sm:h-[300px] lg:h-[380px] xl:h-[420px]"
+                style={{ minWidth: `${Math.max(320, series.length * (secondName ? 34 : 24))}px` }}
               >
-                <CartesianGrid strokeDasharray="3 3" opacity={0.25} />
-                <XAxis
-                  dataKey="label"
-                  tick={{ fontSize: 10 }}
-                  minTickGap={30}
-                  interval="preserveStartEnd"
-                />
-                <YAxis allowDecimals={false} width={30} tick={{ fontSize: 10 }} />
-                <Tooltip contentStyle={tooltipStyle} />
-                <Legend
-                  itemSorter={null}
-                  iconSize={10}
-                  wrapperStyle={{ fontSize: 11, paddingTop: 6 }}
-                />
-                <Bar
-                  dataKey="first"
-                  name={`${firstName} (1st)`}
-                  fill="#059669"
-                  radius={[4, 4, 0, 0]}
-                />
-                {secondName && (
-                  <Bar
-                    dataKey="second"
-                    name={`${secondName} (2nd)`}
-                    fill="#0284c7"
-                    radius={[4, 4, 0, 0]}
+                <BarChart
+                  responsive
+                  style={{ width: "100%", height: "100%" }}
+                  data={series}
+                  barCategoryGap="22%"
+                  barGap={2}
+                  margin={{ top: 8, right: 10, left: 0, bottom: 0 }}
+                >
+                  <CartesianGrid strokeDasharray="3 3" opacity={0.25} />
+                  <XAxis
+                    dataKey="label"
+                    tick={{ fontSize: 10 }}
+                    minTickGap={10}
+                    interval={0}
                   />
-                )}
-              </BarChart>
+                  <YAxis allowDecimals={false} width={30} tick={{ fontSize: 10 }} />
+                  <Tooltip contentStyle={tooltipStyle} />
+                  <Legend
+                    itemSorter={null}
+                    iconSize={10}
+                    wrapperStyle={{ fontSize: 11, paddingTop: 6 }}
+                  />
+                  <Bar
+                    dataKey="first"
+                    name={`${firstName} (1st)`}
+                    fill="#059669"
+                    radius={[4, 4, 0, 0]}
+                    maxBarSize={24}
+                  />
+                  {secondName && (
+                    <Bar
+                      dataKey="second"
+                      name={`${secondName} (2nd)`}
+                      fill="#0284c7"
+                      radius={[4, 4, 0, 0]}
+                      maxBarSize={24}
+                    />
+                  )}
+                </BarChart>
+              </div>
             ) : (
-              <LineChart
-                responsive
-                style={{ width: "100%", height: "100%" }}
-                data={series}
-                margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
-              >
-                <CartesianGrid strokeDasharray="3 3" opacity={0.25} />
-                <XAxis
-                  dataKey="label"
-                  tick={{ fontSize: 10 }}
-                  minTickGap={30}
-                  interval="preserveStartEnd"
-                />
-                <YAxis allowDecimals={false} width={34} tick={{ fontSize: 10 }} />
-                <Tooltip contentStyle={tooltipStyle} />
-                <Legend
-                  itemSorter={null}
-                  iconSize={10}
-                  wrapperStyle={{ fontSize: 11, paddingTop: 6 }}
-                />
-                <Line
-                  type="monotone"
-                  dataKey="firstTotal"
-                  name={`${firstName} (1st)`}
-                  stroke="#059669"
-                  strokeWidth={2.5}
-                  dot={{ r: 3 }}
-                  connectNulls
-                />
-                {secondName && (
+              <div className="h-[260px] w-full sm:h-[300px] lg:h-[380px] xl:h-[420px]">
+                <LineChart
+                  responsive
+                  style={{ width: "100%", height: "100%" }}
+                  data={series}
+                  margin={{ top: 8, right: 8, left: 0, bottom: 0 }}
+                >
+                  <CartesianGrid strokeDasharray="3 3" opacity={0.25} />
+                  <XAxis
+                    dataKey="label"
+                    tick={{ fontSize: 10 }}
+                    minTickGap={30}
+                    interval="preserveStartEnd"
+                  />
+                  <YAxis allowDecimals={false} width={34} tick={{ fontSize: 10 }} />
+                  <Tooltip contentStyle={tooltipStyle} />
+                  <Legend
+                    itemSorter={null}
+                    iconSize={10}
+                    wrapperStyle={{ fontSize: 11, paddingTop: 6 }}
+                  />
                   <Line
                     type="monotone"
-                    dataKey="secondTotal"
-                    name={`${secondName} (2nd)`}
-                    stroke="#0284c7"
+                    dataKey="firstTotal"
+                    name={`${firstName} (1st)`}
+                    stroke="#059669"
                     strokeWidth={2.5}
                     dot={{ r: 3 }}
                     connectNulls
                   />
-                )}
-              </LineChart>
+                  {secondName && (
+                    <Line
+                      type="monotone"
+                      dataKey="secondTotal"
+                      name={`${secondName} (2nd)`}
+                      stroke="#0284c7"
+                      strokeWidth={2.5}
+                      dot={{ r: 3 }}
+                      connectNulls
+                    />
+                  )}
+                </LineChart>
+              </div>
             )}
           </div>
         </div>

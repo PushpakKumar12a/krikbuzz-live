@@ -1,98 +1,343 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, History, Scale, SlidersHorizontal } from "lucide-react";
-import { useMemo, useState } from "react";
+import {
+  ChevronLeft,
+  ChevronRight,
+  Flame,
+  History,
+  Pause,
+  Play,
+  RotateCcw,
+  Scale,
+  SkipBack,
+  SkipForward,
+  SlidersHorizontal,
+} from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import { Button } from "@/components/ui/button";
+import { Crest } from "@/features/matches/shared";
 import { BallMark } from "@/features/scorecard/deliveries";
 import { PlayerAvatar } from "@/features/scorecard/player-avatar";
-import type { Scorecard } from "@/features/scorecard/scorecard";
+import { outcome, type Scorecard } from "@/features/scorecard/scorecard";
+import { cn } from "@/lib/utils";
 import { allDeliveries, listBatters, listBowlers, projectWhatIf } from "../utils/extras";
 
 const tabClass =
   "inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-pressed:bg-card aria-pressed:text-foreground aria-pressed:shadow-sm";
 
+function ballHeadline(ball: ReturnType<typeof allDeliveries>[number]) {
+  if (ball.wicket) return `WICKET · ${ball.wicket.replace("_", " ")}`;
+  if (ball.extras.wides) return `Wide (+${ball.runs})`;
+  if (ball.extras.no_balls) return `No-ball (+${ball.runs})`;
+  if (ball.bat_runs === 6) return "SIX! Maximum";
+  if (ball.bat_runs === 4) return "FOUR! Boundary";
+  if (ball.bat_runs === 0 && !ball.extras.byes && !ball.extras.leg_byes) return "Dot ball";
+  if (ball.bat_runs === 1) return "1 run";
+  return `${ball.runs} ${ball.runs === 1 ? "run" : "runs"}`;
+}
+
 function RewindView({ card }: { card: Scorecard }) {
   const deliveries = useMemo(() => allDeliveries(card), [card]);
   const [cursor, setCursor] = useState<number | null>(null);
-  if (!deliveries.length) return null;
+  const [playing, setPlaying] = useState(false);
 
-  const index = cursor === null ? deliveries.length - 1 : Math.min(cursor, deliveries.length - 1);
+  const wicketIndices = useMemo(
+    () =>
+      deliveries.reduce<number[]>((acc, item, idx) => {
+        if (item.wicket) acc.push(idx);
+        return acc;
+      }, []),
+    [deliveries],
+  );
+
+  const total = deliveries.length;
+  const index = cursor === null ? total - 1 : Math.min(cursor, total - 1);
+  const atLatest = total > 0 && (cursor === null || index === total - 1);
+
+  useEffect(() => {
+    if (!playing || total === 0) return;
+    const timer = window.setInterval(() => {
+      setCursor(current => {
+        const currentIdx = current === null ? total - 1 : current;
+        const next = currentIdx + 1;
+        if (next >= total - 1) {
+          setPlaying(false);
+          return null;
+        }
+        return next;
+      });
+    }, 850);
+    return () => window.clearInterval(timer);
+  }, [playing, total]);
+
+  if (!total) return null;
+
   const ball = deliveries[index];
-  const atLatest = cursor === null || index === deliveries.length - 1;
   const teamName = card.teams.find(t => t.code === ball.batting_team)?.name ?? ball.batting_team;
+  const progressPct = total <= 1 ? 100 : Math.round((index / (total - 1)) * 100);
+  const prevWicket = [...wicketIndices].reverse().find(i => i < index);
+  const nextWicket = wicketIndices.find(i => i > index);
+
+  const stripStart = Math.max(0, Math.min(index - 4, Math.max(0, total - 9)));
+  const stripEnd = Math.min(total, stripStart + 9);
+  const strip = deliveries.slice(stripStart, stripEnd);
+
+  function goTo(next: number) {
+    setPlaying(false);
+    setCursor(next >= total - 1 ? null : Math.max(0, next));
+  }
+
+  function togglePlay() {
+    if (playing) {
+      setPlaying(false);
+      return;
+    }
+    if (atLatest) setCursor(0);
+    setPlaying(true);
+  }
 
   return (
-    <div className="space-y-3 rounded-xl border border-border bg-background/50 p-3.5">
+    <div className="space-y-4 rounded-2xl border border-border bg-muted/30 p-3.5 sm:p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <span className="text-xs font-bold text-foreground">
+        <span className="inline-flex items-center gap-2 text-xs font-bold text-foreground">
+          <span
+            aria-hidden
+            className={cn(
+              "size-2 rounded-full",
+              atLatest ? "bg-emerald-500 motion-safe:animate-pulse" : "bg-amber-500",
+            )}
+          />
           {atLatest
-            ? `Latest delivery (${deliveries.length} of ${deliveries.length})`
-            : `Rewind · Ball ${index + 1} of ${deliveries.length}`}
+            ? `Latest delivery (${total} of ${total})`
+            : `Rewind · Ball ${index + 1} of ${total}`}
         </span>
         {!atLatest && (
-          <Button variant="outline" size="sm" onClick={() => setCursor(null)}>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => goTo(total - 1)}
+            className="h-8 gap-1.5 rounded-full bg-card px-3 text-xs font-bold"
+          >
+            <RotateCcw aria-hidden size={13} />
             Back to latest
           </Button>
         )}
       </div>
 
-      <div className="flex items-center gap-2">
-        <Button
-          variant="outline"
-          size="icon"
-          aria-label="Previous ball"
-          disabled={index <= 0}
-          onClick={() => setCursor(Math.max(0, index - 1))}
-          className="size-8 shrink-0 rounded-lg"
-        >
-          <ChevronLeft aria-hidden size={16} />
-        </Button>
-        <input
-          type="range"
-          aria-label="Rewind ball"
-          min={1}
-          max={deliveries.length}
-          value={index + 1}
-          onChange={e => {
-            const next = Number(e.target.value) - 1;
-            setCursor(next >= deliveries.length - 1 ? null : next);
-          }}
-          className="h-2 flex-1 cursor-pointer accent-primary"
-        />
-        <Button
-          variant="outline"
-          size="icon"
-          aria-label="Next ball"
-          disabled={index >= deliveries.length - 1}
-          onClick={() => {
-            const next = index + 1;
-            setCursor(next >= deliveries.length - 1 ? null : next);
-          }}
-          className="size-8 shrink-0 rounded-lg"
-        >
-          <ChevronRight aria-hidden size={16} />
-        </Button>
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-card p-3 text-sm">
-        <div className="flex items-center gap-3">
-          <BallMark ball={ball} />
-          <div>
-            <p className="font-bold">
-              {teamName} {ball.score.runs}/{ball.score.wickets}{" "}
-              <span className="text-xs font-medium text-muted-foreground">
-                ({ball.score.overs} ov · Inn {ball.innings})
-              </span>
+      {/* Broadcast replay hero card */}
+      <div className="relative overflow-hidden rounded-2xl bg-linear-to-br from-[#00372f] via-[#035446] to-[#002620] p-4 text-white shadow-md sm:p-5 dark:from-[#0f2420] dark:via-[#122d26] dark:to-[#0a1412]">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <Crest name={teamName} className="w-8 shrink-0" />
+            <div className="min-w-0">
+              <p className="truncate text-sm font-extrabold tracking-tight sm:text-base">
+                {teamName}
+              </p>
+              <p className="text-[11px] font-semibold text-emerald-100/80 tabular-nums">
+                Innings {ball.innings} · Over {ball.score.overs}
+              </p>
+            </div>
+          </div>
+          <div className="text-right tabular-nums">
+            <p className="font-sport text-4xl leading-none font-extrabold tracking-tight italic sm:text-[42px]">
+              {ball.score.runs}/{ball.score.wickets}
             </p>
-            <p className="text-xs text-muted-foreground">
-              {card.names[ball.bowler_id]} to {card.names[ball.striker_id]}
-              {ball.wicket ? ` · Wicket (${ball.wicket.replace("_", " ")})` : ""}
+            <p className="mt-1 text-[11px] font-bold text-highlight">
+              CRR {ball.score.current_rate?.toFixed(2) ?? "—"}
+              {ball.score.target != null && ball.score.runs < ball.score.target && (
+                <span className="ml-2 text-emerald-100/85">
+                  Need {ball.score.target - ball.score.runs}
+                </span>
+              )}
             </p>
           </div>
         </div>
-        <span className="text-xs font-bold tabular-nums text-muted-foreground">
-          CRR {ball.score.current_rate?.toFixed(2) ?? "—"}
-        </span>
+
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-white/15 pt-3.5">
+          <div className="flex min-w-0 items-center gap-3">
+            <BallMark ball={ball} dark />
+            <div className="min-w-0">
+              <p className="text-sm font-extrabold tracking-tight text-white">
+                {ballHeadline(ball)}
+              </p>
+              <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-emerald-50/90">
+                <span className="inline-flex items-center gap-1.5 font-semibold">
+                  <PlayerAvatar name={card.names[ball.bowler_id] ?? "Bowler"} size={18} />
+                  {card.names[ball.bowler_id]}
+                </span>
+                <span aria-hidden className="text-emerald-200/60">→</span>
+                <span className="inline-flex items-center gap-1.5 font-semibold">
+                  <PlayerAvatar name={card.names[ball.striker_id] ?? "Batter"} size={18} />
+                  {card.names[ball.striker_id]}
+                </span>
+              </div>
+            </div>
+          </div>
+          {ball.wicket && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-rose-500/90 px-2.5 py-1 text-[11px] font-extrabold tracking-wide uppercase">
+              <Flame aria-hidden size={12} />
+              Wicket
+            </span>
+          )}
+        </div>
+      </div>
+
+      {/* Custom scrubber with wicket & boundary ticks */}
+      <div className="space-y-3 rounded-xl border border-border bg-card p-3.5">
+        <div className="relative flex h-6 items-center">
+          <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
+            <div
+              className="h-full rounded-full bg-primary transition-[width] duration-150 dark:bg-highlight"
+              style={{ width: `${progressPct}%` }}
+            />
+          </div>
+          {total > 1 &&
+            wicketIndices.map(idx => (
+              <span
+                key={`w-${idx}`}
+                aria-hidden="true"
+                className="pointer-events-none absolute top-1/2 h-4 w-1 -translate-x-1/2 -translate-y-1/2 rounded-full bg-rose-500 ring-1 ring-card"
+                style={{ left: `${(idx / (total - 1)) * 100}%` }}
+              />
+            ))}
+          <span
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-card bg-primary shadow-md dark:bg-highlight"
+            style={{ left: `${progressPct}%` }}
+          />
+          <input
+            type="range"
+            aria-label="Rewind ball"
+            min={1}
+            max={total}
+            value={index + 1}
+            onChange={e => goTo(Number(e.target.value) - 1)}
+            className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+          />
+        </div>
+
+        {/* Transport controls */}
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-1.5">
+            <Button
+              variant="outline"
+              size="icon"
+              aria-label="First ball"
+              disabled={index <= 0}
+              onClick={() => goTo(0)}
+              className="size-9 rounded-full"
+            >
+              <SkipBack aria-hidden size={15} />
+            </Button>
+            <Button
+              variant="outline"
+              size="icon"
+              aria-label="Previous ball"
+              disabled={index <= 0}
+              onClick={() => goTo(index - 1)}
+              className="size-9 rounded-full"
+            >
+              <ChevronLeft aria-hidden size={17} />
+            </Button>
+            <button
+              type="button"
+              aria-label={playing ? "Pause replay" : "Play replay"}
+              onClick={togglePlay}
+              className="grid size-10 cursor-pointer place-items-center rounded-full bg-primary text-primary-foreground shadow-sm transition hover:bg-primary/90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring active:scale-95"
+            >
+              {playing ? <Pause aria-hidden size={17} /> : <Play aria-hidden size={17} className="translate-x-px" />}
+            </button>
+            <Button
+              variant="outline"
+              size="icon"
+              aria-label="Next ball"
+              disabled={index >= total - 1}
+              onClick={() => goTo(index + 1)}
+              className="size-9 rounded-full"
+            >
+              <ChevronRight aria-hidden size={17} />
+            </Button>
+            <Button
+              variant="outline"
+              size="icon"
+              aria-label="Latest ball"
+              disabled={atLatest}
+              onClick={() => goTo(total - 1)}
+              className="size-9 rounded-full"
+            >
+              <SkipForward aria-hidden size={15} />
+            </Button>
+          </div>
+
+          {wicketIndices.length > 0 && (
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                disabled={prevWicket === undefined}
+                onClick={() => prevWicket !== undefined && goTo(prevWicket)}
+                className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2.5 text-[11px] font-bold text-rose-700 transition hover:bg-rose-100 disabled:cursor-default disabled:opacity-40 dark:border-rose-900 dark:bg-rose-950/60 dark:text-rose-200"
+              >
+                <Flame aria-hidden size={12} />
+                Prev wkt
+              </button>
+              <button
+                type="button"
+                disabled={nextWicket === undefined}
+                onClick={() => nextWicket !== undefined && goTo(nextWicket)}
+                className="inline-flex h-8 cursor-pointer items-center gap-1 rounded-full border border-rose-200 bg-rose-50 px-2.5 text-[11px] font-bold text-rose-700 transition hover:bg-rose-100 disabled:cursor-default disabled:opacity-40 dark:border-rose-900 dark:bg-rose-950/60 dark:text-rose-200"
+              >
+                Next wkt
+                <Flame aria-hidden size={12} />
+              </button>
+            </div>
+          )}
+        </div>
+
+        {/* Clickable nearby ball strip */}
+        <div
+          className="flex items-center gap-1.5 overflow-x-auto border-t border-border/70 pt-3 [scrollbar-width:none]"
+          role="group"
+          aria-label="Nearby deliveries"
+        >
+          {strip.map((item, offset) => {
+            const itemIndex = stripStart + offset;
+            const active = itemIndex === index;
+            const label = outcome(item);
+            return (
+              <button
+                key={item.seq}
+                type="button"
+                aria-pressed={active}
+                aria-label={`Ball ${itemIndex + 1}, over ${item.score.overs}, ${ballHeadline(item)}`}
+                onClick={() => goTo(itemIndex)}
+                className={cn(
+                  "flex min-w-[44px] shrink-0 cursor-pointer flex-col items-center gap-0.5 rounded-xl border px-2 py-1.5 transition",
+                  active
+                    ? "border-primary bg-primary/10 ring-2 ring-primary/25 dark:border-highlight dark:bg-highlight/10"
+                    : "border-border bg-muted/30 hover:bg-muted",
+                )}
+              >
+                <span
+                  className={cn(
+                    "grid size-6 place-items-center rounded-md text-[11px] font-extrabold tabular-nums",
+                    item.wicket
+                      ? "bg-rose-600 text-white"
+                      : item.bat_runs === 6
+                        ? "bg-violet-600 text-white"
+                        : item.bat_runs === 4
+                          ? "bg-emerald-600 text-white"
+                          : "bg-card text-foreground",
+                  )}
+                >
+                  {label === "0" ? "•" : label}
+                </span>
+                <span className="text-[10px] font-semibold text-muted-foreground tabular-nums">
+                  {item.score.overs}
+                </span>
+              </button>
+            );
+          })}
+        </div>
       </div>
     </div>
   );
