@@ -17,6 +17,8 @@ class Identity(BaseModel):
 
 class Session(BaseModel):
     access_token: str = Field(min_length=1, repr=False)
+    refresh_token: str | None = Field(default=None, repr=False)
+    expires_in: int = Field(default=3600, gt=0)
     user: Identity
 
 
@@ -47,6 +49,12 @@ class SupabaseAuth:
             raise AuthUnavailable()
         if path == "user" and response.status_code in {400, 401, 403, 404}:
             raise AuthError(401, "Invalid or expired token")
+        if path.startswith("token?grant_type=refresh_token") and response.status_code in {
+            400,
+            401,
+            403,
+        }:
+            raise AuthError(401, "Invalid or expired session")
         try:
             body = response.json()
         except ValueError:
@@ -126,5 +134,16 @@ class SupabaseAuth:
         body = await self._request("GET", "user", headers={"Authorization": f"Bearer {token}"})
         try:
             return Identity.model_validate(body)
+        except ValidationError:
+            raise AuthUnavailable() from None
+
+    async def refresh(self, refresh_token: str) -> Session:
+        body = await self._request(
+            "POST",
+            "token?grant_type=refresh_token",
+            json={"refresh_token": refresh_token},
+        )
+        try:
+            return Session.model_validate(body)
         except ValidationError:
             raise AuthUnavailable() from None

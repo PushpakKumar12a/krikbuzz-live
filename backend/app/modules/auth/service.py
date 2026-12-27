@@ -1,7 +1,7 @@
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.infrastructure.supabase import Identity, SupabaseAuth
+from app.infrastructure.supabase import Identity, Session, SupabaseAuth
 from app.modules.auth.exceptions import AuthUnavailable
 from app.modules.auth.repository import get_or_create_user, update_user_name
 from app.modules.auth.schemas import AuthResponse, Login, Profile, Signup, display_name
@@ -12,11 +12,16 @@ class AuthService:
         self.provider = provider
         self.session = session
 
-    async def authenticate(self, credentials: Login) -> AuthResponse:
+    async def authenticate(self, credentials: Login) -> tuple[AuthResponse, Session]:
         session = await self.provider.authenticate(credentials)
         name = credentials.name if isinstance(credentials, Signup) else None
         profile = await self._profile(session.user, name)
-        return AuthResponse(token=session.access_token, user=profile)
+        return AuthResponse(token=session.access_token, user=profile), session
+
+    async def refresh_session(self, refresh_token: str) -> tuple[AuthResponse, Session]:
+        session = await self.provider.refresh(refresh_token)
+        profile = await self._profile(session.user)
+        return AuthResponse(token=session.access_token, user=profile), session
 
     async def current_user(self, token: str) -> Profile:
         identity = await self.provider.verify(token)

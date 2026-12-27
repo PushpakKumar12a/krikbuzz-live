@@ -9,6 +9,7 @@ export class ApiError extends Error {
 }
 
 interface RequestOptions {
+  method?: "GET" | "POST";
   signal?: AbortSignal;
   token?: string;
   body?: object;
@@ -17,11 +18,11 @@ interface RequestOptions {
 export async function api<T>(
   path: string,
   schema: ZodType<T>,
-  { signal, token, body }: RequestOptions = {},
+  { method, signal, token, body }: RequestOptions = {},
 ): Promise<T> {
   const timeout = AbortSignal.timeout(15000);
   const response = await fetch(base + "/api/" + path, {
-    method: body ? "POST" : "GET",
+    method: method ?? (body ? "POST" : "GET"),
     cache: "no-store",
     signal: signal ? AbortSignal.any([timeout, signal]) : timeout,
     headers: {

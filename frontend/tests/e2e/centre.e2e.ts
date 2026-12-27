@@ -168,6 +168,11 @@ test("signup, logout, login and expired bearer session", async ({ page }) => {
   await expect(page).toHaveURL("/");
   await expect(page.getByText(user.name)).toBeVisible();
   expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toContain(session.token);
+  await page.route("**/api/auth/refresh", route => route.fulfill({ json: session }));
+  await page.route("**/api/auth/logout", route => route.fulfill({ json: { status: "ok" } }));
+  await page.reload();
+  await expect(page.getByText(user.name)).toBeVisible();
+  expect(await page.evaluate(() => JSON.stringify([localStorage, sessionStorage]))).not.toContain(session.token);
   const account = page.getByRole("button", { name: user.name });
   const navbarAvatar = account.locator("span svg");
   const avatar = page.getByRole("img", { name: "Account avatar" });
@@ -200,6 +205,7 @@ test("signup, logout, login and expired bearer session", async ({ page }) => {
     expect(route.request().headers().authorization).toBe("Bearer " + session.token);
     return route.fulfill({ status: 401 });
   });
+  await page.route("**/api/auth/refresh", route => route.fulfill({ status: 401 }));
   await page.getByRole("button", { name: "Log in" }).click();
   await expect(page).toHaveURL("/");
   await expect(page.getByText(user.name)).toBeVisible();

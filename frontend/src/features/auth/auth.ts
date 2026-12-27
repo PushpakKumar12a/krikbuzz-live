@@ -34,6 +34,16 @@ export function readProfile(token: string, signal: AbortSignal) {
   return api("auth/me", profile, { token, signal });
 }
 
+export function restoreSession(signal: AbortSignal) {
+  return api("auth/refresh", session, { method: "POST", signal });
+}
+
+const logoutStatus = z.object({ status: z.literal("ok") });
+
+export function logoutSession() {
+  return api("auth/logout", logoutStatus, { method: "POST" }).catch(() => undefined);
+}
+
 const recoveryStatus = z.object({ status: z.literal("ok") });
 
 export function sendResetLink(email: string, signal: AbortSignal) {

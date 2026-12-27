@@ -89,8 +89,113 @@ def test_auth_contract_and_role_source(client):
         assert response.status_code == 200
         assert response.headers["cache-control"] == "no-store"
         assert response.json() == {"token": "test-access", "user": expected}
+        cookies = response.headers.get_list("set-cookie")
+        assert any(
+            c.startswith("kb_session=test-access;") and "HttpOnly" in c and "Path=/api/auth" in c
+            for c in cookies
+        )
+        assert any(
+            c.startswith("kb_refresh=private-refresh;") and "HttpOnly" in c and "Path=/api/auth" in c
+            for c in cookies
+        )
     assert client.get("/api/auth/me", headers=AUTH).json() == expected
     assert client.post("/api/matches/demo/simulate", headers=AUTH).status_code == 403
+
+
+def test_session_refresh_and_logout_cookies(monkeypatch):
+    calls = []
+
+    def handle(request):
+        calls.append((request.method, request.url.path, request.url.params.get("grant_type")))
+        if request.url.path == "/auth/v1/token":
+            grant = request.url.params.get("grant_type")
+            payload = json.loads(request.content)
+            if grant == "password":
+                return httpx.Response(200, json=SESSION)
+            assert grant == "refresh_token"
+            if payload == {"refresh_token": "expired-refresh"}:
+                return httpx.Response(400, json={"error_code": "refresh_token_not_found"})
+            if payload == {"refresh_token": "outage-refresh"}:
+                return httpx.Response(503, json={"msg": "down"})
+            assert payload == {"refresh_token": "private-refresh"}
+            return httpx.Response(
+                200,
+                json={
+                    "access_token": "rotated-access",
+                    "refresh_token": "rotated-refresh",
+                    "expires_in": 3600,
+                    "user": IDENTITY,
+                },
+            )
+        assert request.url.path == "/auth/v1/user"
+        if request.headers["Authorization"] == "Bearer test-access":
+            return httpx.Response(200, json=IDENTITY)
+        return httpx.Response(401, json={"error_code": "bad_jwt"})
+
+    async def empty_session():
+        async with AsyncSession() as session:
+            yield session
+
+    app = auth_app(monkeypatch, handle)
+    app.dependency_overrides[get_session] = empty_session
+    user = User(id=UUID(IDENTITY["id"]), name="Test Fan", role="fan")
+    monkeypatch.setattr("app.modules.auth.service.get_or_create_user", AsyncMock(return_value=user))
+
+    with TestClient(app) as client:
+        assert client.post("/api/auth/refresh").status_code == 401
+        assert (
+            client.post("/api/auth/refresh", headers={"origin": "https://evil.example"}).status_code
+            == 403
+        )
+        assert (
+            client.post("/api/auth/logout", headers={"origin": "https://evil.example"}).status_code
+            == 403
+        )
+
+        # Valid access cookie restores session without calling refresh_token.
+        login = client.post("/api/auth/login", json=LOGIN)
+        assert login.status_code == 200
+        restored = client.post("/api/auth/refresh", headers={"origin": "http://localhost:3000"})
+        assert restored.status_code == 200
+        assert restored.json()["token"] == "test-access"
+        assert ("POST", "/auth/v1/token", "refresh_token") not in calls
+
+        # Expired access cookie falls back to refresh_token and rotates both cookies.
+        client.cookies.clear()
+        rotated = client.post(
+            "/api/auth/refresh",
+            headers={
+                "origin": "http://localhost:3000",
+                "cookie": "kb_session=stale-access; kb_refresh=private-refresh",
+            },
+        )
+        assert rotated.status_code == 200
+        assert rotated.json()["token"] == "rotated-access"
+        set_cookies = rotated.headers.get_list("set-cookie")
+        assert any(c.startswith("kb_session=rotated-access;") for c in set_cookies)
+        assert any(c.startswith("kb_refresh=rotated-refresh;") for c in set_cookies)
+
+        # Transient provider outage keeps cookies intact.
+        outage = client.post(
+            "/api/auth/refresh",
+            headers={"cookie": "kb_refresh=outage-refresh"},
+        )
+        assert outage.status_code == 503
+        assert not any("Max-Age=0" in c for c in outage.headers.get_list("set-cookie"))
+
+        # Invalid refresh token returns 401 and clears cookies.
+        expired = client.post(
+            "/api/auth/refresh",
+            headers={"cookie": "kb_refresh=expired-refresh"},
+        )
+        assert expired.status_code == 401
+        assert len([c for c in expired.headers.get_list("set-cookie") if "Max-Age=0" in c]) == 2
+
+        # Logout clears both cookies.
+        out = client.post("/api/auth/logout", headers={"origin": "http://localhost:3000"})
+        assert out.status_code == 200
+        assert out.json() == {"status": "ok"}
+        assert len([c for c in out.headers.get_list("set-cookie") if "Max-Age=0" in c]) == 2
 
 
 def test_password_recovery(monkeypatch):

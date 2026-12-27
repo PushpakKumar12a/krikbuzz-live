@@ -1,8 +1,8 @@
 "use client";
 
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { ApiError } from "@/lib/api";
-import { readProfile, type Session } from "./auth";
+import { logoutSession, readProfile, restoreSession, type Session } from "./auth";
 
 interface Account {
   user: Session["user"] | null;
@@ -20,8 +20,24 @@ export function useAccount() {
 }
 
 export function AccountProvider({ children }: { children: ReactNode }) {
-  // Keep the bearer token in this tab's memory, outside persistent storage and Redux.
+  // Keep the bearer token in memory (outside web storage/Redux); persist via HttpOnly cookies.
   const [session, setSession] = useState<Session | null>(null);
+  const manualChange = useRef(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    void (async () => {
+      try {
+        const restored = await restoreSession(controller.signal);
+        if (!controller.signal.aborted && !manualChange.current) {
+          setSession(restored);
+        }
+      } catch {
+        // Stay signed out when no valid session cookie exists or refresh is unavailable.
+      }
+    })();
+    return () => controller.abort();
+  }, []);
 
   useEffect(() => {
     if (!session) return;
@@ -31,7 +47,12 @@ export function AccountProvider({ children }: { children: ReactNode }) {
         await readProfile(token, controller.signal);
       } catch (error) {
         if (!controller.signal.aborted && error instanceof ApiError && error.status === 401) {
-          setSession(null);
+          try {
+            const refreshed = await restoreSession(controller.signal);
+            if (!controller.signal.aborted) setSession(refreshed);
+          } catch {
+            if (!controller.signal.aborted) setSession(null);
+          }
         }
       }
     }
@@ -49,9 +70,16 @@ export function AccountProvider({ children }: { children: ReactNode }) {
     <AccountContext.Provider value={{
       user: session?.user ?? null,
       token: session?.token,
-      signIn: setSession,
+      signIn: next => {
+        manualChange.current = true;
+        setSession(next);
+      },
       updateUser: user => setSession(current => (current ? { ...current, user } : current)),
-      signOut: () => setSession(null),
+      signOut: () => {
+        manualChange.current = true;
+        setSession(null);
+        void logoutSession();
+      },
     }}>
       {children}
     </AccountContext.Provider>
