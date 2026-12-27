@@ -9,37 +9,85 @@ import { finals } from "@/features/dashboard/archive";
 import { Videos } from "@/features/dashboard/videos";
 import { loadCachedMatch, type CachedMatchEntry } from "@/lib/offline/scorecard-cache";
 import { PlayerAvatar } from "@/features/scorecard/player-avatar";
+import { cn } from "@/lib/utils";
 import { matchFormat, useMatches, useTeams, type Match } from "./data";
 import { CachedMatchView, MatchFeed } from "./match-feed";
 import { Crest, DataView, MatchStatus, SectionTitle } from "./shared";
 
 export function Lineups({ match }: { match?: Match }) {
   const query = useTeams();
+  const [selected, setSelected] = useState(0);
   return (
     <DataView query={query} label="teams">
       {teams => {
         const sides = match ? [match.home_team, match.away_team].map(name =>
           teams.find(team => team.name === name)) : teams;
-        return <div className="mt-6 grid grid-cols-1 gap-6 min-[761px]:grid-cols-2">
-          {sides.map((team, index) => team ? (
-            <Card id={team.code} key={team.code} className="gap-0 rounded-[18px] border border-border p-[clamp(18px,2vw,30px)] text-base ring-0">
-              <h2 className="flex items-center gap-4 text-[clamp(19px,2vw,24px)] font-[750] tracking-[-.03em]"><Crest name={team.name} />{team.name}</h2>
-              {team.players.length ? <>
-                <h3 className="mt-6 mb-3 text-xs font-[750] tracking-[.12em] text-muted-foreground uppercase">Batting order</h3>
-                <ol>
-                  {team.players.map((name, position) => (
-                    <li key={position} className="flex items-center gap-3 border-t border-border py-2.5 font-[550]">
-                      <span aria-hidden className="w-5 text-sm text-muted-foreground tabular-nums">{String(position + 1).padStart(2, "0")}</span>
-                      <PlayerAvatar name={name} size={32} />
-                      <span className="min-w-0 truncate">{name}</span>
-                    </li>
-                  ))}
-                </ol>
-              </> : <p>Lineup unavailable.</p>}
-            </Card>
-          ) : <p key={index}>Lineup unavailable.</p>)}
-          {!sides.length && <p>No teams are available yet.</p>}
-        </div>;
+        const showToggle = Boolean(match) && sides.length === 2;
+        return (
+          <>
+            {showToggle && (
+              <div
+                role="group"
+                aria-label="Select team lineup"
+                className="mt-5 grid grid-cols-2 gap-1 rounded-xl bg-muted p-1 min-[761px]:hidden"
+              >
+                {sides.map((team, index) => {
+                  const label = team ? team.name : index === 0 ? match!.home_team : match!.away_team;
+                  const active = selected === index;
+                  return (
+                    <button
+                      key={team?.code ?? index}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setSelected(index)}
+                      className={cn(
+                        "flex min-w-0 items-center justify-center gap-2 rounded-lg px-2.5 py-2 text-xs font-bold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                        active
+                          ? "bg-card text-foreground shadow-sm"
+                          : "text-muted-foreground hover:text-foreground",
+                      )}
+                    >
+                      <Crest name={label} className="w-6 shrink-0" />
+                      <span className="truncate">{label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+            <div className={cn("grid grid-cols-1 gap-6 min-[761px]:grid-cols-2", showToggle ? "mt-3 min-[761px]:mt-6" : "mt-6")}>
+              {sides.map((team, index) => {
+                const hiddenOnMobile = showToggle && selected !== index;
+                return team ? (
+                  <Card
+                    id={team.code}
+                    key={team.code}
+                    className={cn(
+                      "gap-0 rounded-[18px] border border-border p-[clamp(18px,2vw,30px)] text-base ring-0",
+                      hiddenOnMobile && "hidden min-[761px]:flex",
+                    )}
+                  >
+                    <h2 className="flex items-center gap-4 text-[clamp(19px,2vw,24px)] font-[750] tracking-[-.03em]"><Crest name={team.name} />{team.name}</h2>
+                    {team.players.length ? <>
+                      <h3 className="mt-6 mb-3 text-xs font-[750] tracking-[.12em] text-muted-foreground uppercase">Batting order</h3>
+                      <ol>
+                        {team.players.map((name, position) => (
+                          <li key={position} className="flex items-center gap-3 border-t border-border py-2.5 font-[550]">
+                            <span aria-hidden className="w-5 text-sm text-muted-foreground tabular-nums">{String(position + 1).padStart(2, "0")}</span>
+                            <PlayerAvatar name={name} size={32} />
+                            <span className="min-w-0 truncate">{name}</span>
+                          </li>
+                        ))}
+                      </ol>
+                    </> : <p>Lineup unavailable.</p>}
+                  </Card>
+                ) : (
+                  <p key={index} className={cn(hiddenOnMobile && "hidden min-[761px]:block")}>Lineup unavailable.</p>
+                );
+              })}
+              {!sides.length && <p>No teams are available yet.</p>}
+            </div>
+          </>
+        );
       }}
     </DataView>
   );

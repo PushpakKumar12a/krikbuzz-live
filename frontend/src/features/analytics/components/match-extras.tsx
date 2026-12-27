@@ -5,8 +5,10 @@ import {
   ChevronRight,
   Flame,
   History,
+  Minus,
   Pause,
   Play,
+  Plus,
   RotateCcw,
   Scale,
   SkipBack,
@@ -66,7 +68,7 @@ function RewindView({ card }: { card: Scorecard }) {
         }
         return next;
       });
-    }, 850);
+    }, 2200);
     return () => window.clearInterval(timer);
   }, [playing, total]);
 
@@ -473,6 +475,14 @@ function CompareView({ card }: { card: Scorecard }) {
   );
 }
 
+const whatIfPresets = [
+  { label: "Steady", rate: 6 },
+  { label: "Par", rate: 8 },
+  { label: "Attack", rate: 10 },
+  { label: "Death", rate: 12 },
+  { label: "Blitz", rate: 15 },
+] as const;
+
 function WhatIfView({ card, oversLimit }: { card: Scorecard; oversLimit: number }) {
   const [runRate, setRunRate] = useState(9);
   const projection = useMemo(
@@ -481,43 +491,221 @@ function WhatIfView({ card, oversLimit }: { card: Scorecard; oversLimit: number 
   );
   if (!projection) return null;
 
+  const currentScore = projection.projectedTotal - projection.additionalRuns;
+  const bowlPct = 100 - projection.projectedWinPct;
+  const sliderPct = ((runRate - 4) / (18 - 4)) * 100;
+  const oversLeft = `${Math.floor(projection.ballsLeft / 6)}.${projection.ballsLeft % 6}`;
+
+  function setClampedRate(next: number) {
+    const rounded = Math.round(Math.min(18, Math.max(4, next)) * 2) / 2;
+    setRunRate(rounded);
+  }
+
   return (
-    <div className="space-y-3 rounded-xl border border-border bg-background/50 p-3.5">
+    <div className="space-y-4 rounded-2xl border border-border bg-muted/30 p-3.5 sm:p-4">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-        <span className="font-bold text-foreground">
-          {projection.finished ? "Match completed" : `Assume ${runRate.toFixed(1)} runs per over`}
+        <span className="inline-flex items-center gap-1.5 font-bold text-foreground">
+          <SlidersHorizontal aria-hidden size={14} className="text-accent" />
+          {projection.finished ? "Match completed" : "Scenario simulator"}
         </span>
-        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[11px] font-bold text-amber-900 dark:bg-amber-950 dark:text-amber-200">
+        <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-900 dark:bg-amber-950 dark:text-amber-200">
           Estimate only
         </span>
       </div>
-      {!projection.finished && (
-        <input
-          type="range"
-          aria-label="Projected run rate"
-          min={4}
-          max={18}
-          step={0.5}
-          value={runRate}
-          onChange={e => setRunRate(Number(e.target.value))}
-          className="h-2 w-full cursor-pointer accent-primary"
-        />
-      )}
-      <div className="rounded-xl border border-border bg-card p-3 text-sm">
-        <p className="font-extrabold tabular-nums">
-          Projected total: {projection.projectedTotal}
-          {!projection.finished && (
-            <span className="ml-2 text-xs font-medium text-muted-foreground">
-              (+{projection.additionalRuns} from {projection.ballsLeft} balls left)
+
+      {/* Broadcast projection hero card */}
+      <div className="rounded-2xl bg-linear-to-br from-[#00372f] via-[#035446] to-[#002620] p-4 text-white shadow-md sm:p-5 dark:from-[#0f2420] dark:via-[#122d26] dark:to-[#0a1412]">
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex min-w-0 items-center gap-2.5">
+            <Crest name={projection.battingName} className="w-8 shrink-0" />
+            <div className="min-w-0">
+              <p className="truncate text-sm font-extrabold tracking-tight sm:text-base">
+                {projection.battingName}
+              </p>
+              <p className="text-[11px] font-semibold text-emerald-100/80 tabular-nums">
+                {projection.finished
+                  ? "Final innings total"
+                  : projection.target != null
+                    ? `Target ${projection.target} · ${oversLeft} ov left`
+                    : `${oversLeft} overs remaining`}
+              </p>
+            </div>
+          </div>
+
+          <div className="shrink-0 text-right tabular-nums">
+            <p className="text-[10px] font-bold tracking-wider text-emerald-100/75 uppercase">
+              Projected total<span className="sr-only">:</span>
+            </p>
+            <div className="mt-0.5 flex items-baseline justify-end gap-2">
+              {!projection.finished && (
+                <span className="rounded-full bg-highlight/20 px-2 py-0.5 text-xs font-extrabold text-highlight">
+                  +{projection.additionalRuns}
+                </span>
+              )}
+              <span className="pr-1 font-sport text-4xl leading-none font-extrabold tracking-tight italic sm:text-[44px]">
+                {projection.projectedTotal}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        <p className="mt-3 text-xs font-semibold text-emerald-50/90 sm:text-[13px]">
+          {projection.outcomeLabel}
+        </p>
+
+        {/* Split win-probability bar */}
+        <div className="mt-4 space-y-1.5 border-t border-white/15 pt-3.5">
+          <div className="flex items-baseline justify-between gap-2 text-xs font-extrabold tabular-nums">
+            <span className="flex min-w-0 items-center gap-1.5 text-highlight">
+              <span aria-hidden className="size-2 shrink-0 rounded-full bg-highlight" />
+              <span className="truncate">{projection.battingName}</span>
+              <span>{projection.projectedWinPct}%</span>
             </span>
-          )}
-        </p>
-        <p className="mt-1 text-xs text-muted-foreground">{projection.outcomeLabel}</p>
-        <p className="mt-1.5 text-xs font-semibold text-emerald-700 dark:text-highlight">
-          {projection.battingName}: {projection.projectedWinPct}% · {projection.bowlingName}:{" "}
-          {100 - projection.projectedWinPct}% (heuristic estimate)
-        </p>
+            <span className="flex min-w-0 items-center gap-1.5 text-sky-300">
+              <span>{bowlPct}%</span>
+              <span className="truncate">{projection.bowlingName}</span>
+              <span aria-hidden className="size-2 shrink-0 rounded-full bg-sky-400" />
+            </span>
+          </div>
+          <div className="flex h-2.5 w-full overflow-hidden rounded-full bg-white/10">
+            <div
+              className="h-full bg-linear-to-r from-emerald-500 to-highlight transition-[width] duration-200"
+              style={{ width: `${projection.projectedWinPct}%` }}
+            />
+            <div
+              className="h-full bg-sky-400 transition-[width] duration-200"
+              style={{ width: `${bowlPct}%` }}
+            />
+          </div>
+          <p className="text-[10px] text-emerald-100/70">
+            Heuristic estimate based on projected margin and wickets in hand.
+          </p>
+        </div>
       </div>
+
+      {/* Controls & scenario presets */}
+      {!projection.finished && (
+        <div className="space-y-4 rounded-xl border border-border bg-card p-3.5 sm:p-4">
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <p className="text-[10px] font-bold tracking-wider text-muted-foreground uppercase">
+                Assumed run rate
+              </p>
+              <p className="mt-0.5 flex items-baseline gap-1.5 tabular-nums">
+                <span className="text-2xl font-extrabold tracking-tight text-foreground sm:text-3xl">
+                  {runRate.toFixed(1)}
+                </span>
+                <span className="text-xs font-bold text-muted-foreground">runs / over</span>
+              </p>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <Button
+                variant="outline"
+                size="icon"
+                aria-label="Decrease run rate"
+                disabled={runRate <= 4}
+                onClick={() => setClampedRate(runRate - 0.5)}
+                className="size-9 rounded-full"
+              >
+                <Minus aria-hidden size={15} />
+              </Button>
+              <Button
+                variant="outline"
+                size="icon"
+                aria-label="Increase run rate"
+                disabled={runRate >= 18}
+                onClick={() => setClampedRate(runRate + 0.5)}
+                className="size-9 rounded-full"
+              >
+                <Plus aria-hidden size={15} />
+              </Button>
+            </div>
+          </div>
+
+          {/* Custom styled range track */}
+          <div className="space-y-1.5">
+            <div className="relative flex h-6 items-center">
+              <div className="h-2 w-full overflow-hidden rounded-full bg-muted">
+                <div
+                  className="h-full rounded-full bg-primary transition-[width] duration-150 dark:bg-highlight"
+                  style={{ width: `${sliderPct}%` }}
+                />
+              </div>
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute top-1/2 size-4.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-card bg-primary shadow-md dark:bg-highlight"
+                style={{ left: `${sliderPct}%` }}
+              />
+              <input
+                type="range"
+                aria-label="Projected run rate"
+                min={4}
+                max={18}
+                step={0.5}
+                value={runRate}
+                onChange={e => setRunRate(Number(e.target.value))}
+                className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+              />
+            </div>
+            <div className="flex justify-between text-[10px] font-semibold text-muted-foreground tabular-nums">
+              {["4.0", "8.0", "12.0", "16.0", "18.0"].map(tick => (
+                <span key={tick}>{tick}</span>
+              ))}
+            </div>
+          </div>
+
+          {/* Quick-tap presets */}
+          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Run rate presets">
+            {whatIfPresets.map(preset => {
+              const active = runRate === preset.rate;
+              return (
+                <button
+                  key={preset.label}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setRunRate(preset.rate)}
+                  className={cn(
+                    "cursor-pointer rounded-full border px-3 py-1 text-xs font-bold tabular-nums transition",
+                    active
+                      ? "border-primary bg-primary/10 text-primary dark:border-highlight dark:text-highlight"
+                      : "border-border bg-muted/40 text-muted-foreground hover:bg-muted hover:text-foreground",
+                  )}
+                >
+                  {preset.label} · {preset.rate.toFixed(1)}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Stat tiles */}
+          <dl className="grid grid-cols-3 gap-2 border-t border-border/70 pt-3 text-center tabular-nums">
+            <div className="rounded-xl bg-muted/50 px-2 py-2">
+              <dt className="text-[10px] font-bold tracking-wider text-muted-foreground uppercase">
+                Current
+              </dt>
+              <dd className="mt-0.5 text-sm font-extrabold text-foreground sm:text-base">
+                {currentScore}
+              </dd>
+            </div>
+            <div className="rounded-xl bg-muted/50 px-2 py-2">
+              <dt className="text-[10px] font-bold tracking-wider text-muted-foreground uppercase">
+                Added
+              </dt>
+              <dd className="mt-0.5 text-sm font-extrabold text-emerald-700 sm:text-base dark:text-highlight">
+                +{projection.additionalRuns}
+              </dd>
+            </div>
+            <div className="rounded-xl bg-muted/50 px-2 py-2">
+              <dt className="text-[10px] font-bold tracking-wider text-muted-foreground uppercase">
+                Balls left
+              </dt>
+              <dd className="mt-0.5 text-sm font-extrabold text-foreground sm:text-base">
+                {projection.ballsLeft}
+              </dd>
+            </div>
+          </dl>
+        </div>
+      )}
     </div>
   );
 }

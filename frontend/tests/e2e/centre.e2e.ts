@@ -26,6 +26,18 @@ test("public match centre filters, team search, details and theme", async ({ pag
   await page.getByRole("button", { name: "Show all matches" }).click();
   await page.getByRole("link", { name: "View match" }).click();
   await expect(page.getByText("Kabir Rao")).toBeVisible();
+  if (page.viewportSize()!.width < 761) {
+    const switcher = page.getByRole("group", { name: "Select team lineup" });
+    await expect(page.getByText("Ishan Varma")).toBeHidden();
+    await switcher.getByRole("button", { name: fixture.away_team }).click();
+    await expect(page.getByText("Ishan Varma")).toBeVisible();
+    await expect(page.getByText("Kabir Rao")).toBeHidden();
+    await switcher.getByRole("button", { name: fixture.home_team }).click();
+    await expect(page.getByText("Kabir Rao")).toBeVisible();
+  } else {
+    await expect(page.getByRole("group", { name: "Select team lineup" })).toBeHidden();
+    await expect(page.getByText("Ishan Varma")).toBeVisible();
+  }
   if (page.viewportSize()!.width < 768) {
     await page.getByRole("button", { name: "Open menu" }).click();
     const drawer = page.getByRole("dialog", { name: "Menu" });
