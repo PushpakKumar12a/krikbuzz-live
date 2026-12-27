@@ -1,5 +1,7 @@
 # Local project documents
 /*.md
+!/README.md
+!/ARCHITECTURE.md
 /prompt-sections/
 
 # Secrets

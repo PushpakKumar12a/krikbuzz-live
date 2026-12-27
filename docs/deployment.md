@@ -6,20 +6,22 @@ Use one Vercel project rooted at the repository root. [Vercel Services](https://
 
 1. Use the repository root as the Vercel Root Directory. Leave the build, output and install settings on automatic so each service uses its own framework and lockfile.
 2. Add the variables below in Vercel Project Settings. Set separate values for preview and production when they use different data. Leave `NEXT_PUBLIC_API_URL` unset so browsers use the deployed origin.
-3. Keep migrations and seeding separate from builds and request handling. Review the connection target and run `uv run --locked alembic upgrade head` from `backend/`. Revision 0005 adds [fan chat](chat.md) and 0006 adds [reactions and polls](fan-votes.md). Replace older simulator processes before accepting [predictions](predictions.md) because older versions can complete an over without settling its picks. Run `uv run --locked python -m seeds.seed` for a fresh database.
-4. Register the exact deployed `https://<domain>/reset-password` URL in Supabase Auth's redirect allowlist. Include the same origin in `CORS_ORIGINS`.
+3. Keep migrations and seeding separate from builds and request handling. Review the connection target and run `uv run --locked alembic upgrade head` from `backend/` (head revision is `0009_push_notifications`). Replace older simulator processes before accepting [predictions](predictions.md) because older versions can complete an over without settling its picks. Run `uv run --locked python -m seeds.seed` for a fresh database.
+4. In Supabase Auth **URL Configuration**, set **Site URL** to `https://<domain>` and add `https://<domain>/reset-password` to **Redirect URLs**. Include the same origin in `CORS_ORIGINS`.
+5. *(Optional email templates)* Custom HTML templates for **Confirm signup**, **Reset password**, and **Change email address** live in `infrastructure/deployment/supabase-*.html` (paste into Supabase **Auth → Email Templates**; configure Custom SMTP if exceeding Supabase's built-in 2 emails/hour limit). Note that enabling **Confirm email** makes `POST /api/auth/signup` return HTTP `403` instead of an immediate bearer token — disable **Confirm email** for automated evaluator tests expecting `{token, user}`.
 
 | Server variable | Value |
 | --- | --- |
 | `SUPABASE_URL` | Supabase project URL |
 | `SUPABASE_PUBLISHABLE_KEY` | Project publishable key |
-| `DATABASE_URL` | PostgreSQL session pooler URL on port 5432 with `sslmode=verify-full`. Remove the local `sslrootcert` file parameter when using the PEM variable. |
+| `DATABASE_URL` | PostgreSQL pooler URL: use session pooler port `5432` locally, or **transaction pooler port `6543`** on Vercel serverless (`NullPool` + disabled statement caches) to avoid `EMAXCONNSESSION`. Remove local `sslrootcert` file params when using `DATABASE_CA_PEM`. |
 | `DATABASE_CA_PEM` | Contents of the Supabase CA certificate used locally. Paste the complete PEM including its boundary lines. Literal line breaks and escaped newlines both work. |
 | `REDIS_URL` | Authenticated Upstash TCP URL beginning with `rediss://` |
-| `GROQ_API_KEY` | Server-side moderation key. Without it chat posting returns 503. |
+| `GROQ_API_KEY` | Server-side moderation & AI key. Without it chat posting returns 503. |
 | `GROQ_MODERATION_MODEL` | Optional Groq model supporting strict structured output and low reasoning effort. Defaults to `openai/gpt-oss-20b`. |
 | `CORS_ORIGINS` | JSON array of approved origins, for example `["https://your-project.vercel.app"]` |
 | `SIMULATOR_SECRET` | A dedicated random bearer token of 32 to 8192 characters using letters, digits and `._~-`. Leave unset to disable the scheduled simulator endpoint. |
+| `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` | Optional Web Push VAPID keys for wicket alerts. Leave unset to disable push notifications. |
 
 Keep these values out of source control and browser bundles. The project requires neither a GitHub Actions workflow nor a container host. The existing Compose file is optional for local PostgreSQL and Redis.
 

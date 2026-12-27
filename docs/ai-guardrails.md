@@ -75,7 +75,12 @@ summaries).
 - `GET /api/matches/{match_id}/summaries?cycle=<n>` returns persisted summaries
   for reconnect and live display in the Match Centre.
 
-## Pending phases
+## Implemented status
 
-Match analytics (Phase 4.5) and the remaining AI frontend (Ask the Match UI,
-commentary feed) + initial deployment (Phase 4.6) remain next.
+All planned AI surfaces (Phases 4.1–4.6) are implemented and integrated:
+- Provider-independent `LLMProvider` + Groq adapter (`app.ai.providers`).
+- Asynchronous ball commentary with numeric grounding and labeled fallbacks ([commentary.md](commentary.md)).
+- Closed-intent Ask the Match with pure-Python stat tools and refusals (`POST /api/matches/{match_id}/ask`).
+- Three-highlight innings summaries enforced by PostgreSQL check constraint (`0008_innings_summaries.py`).
+- Fail-closed chat moderation (`422` on abuse, `503` on outage; [chat.md](chat.md)).
+- Match Centre UI integration, analytics (`Estimate only`), and voice input/output ([walkthrough.md](walkthrough.md)).
