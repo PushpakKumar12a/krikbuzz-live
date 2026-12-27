@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="frontend/public/icons/favicon-circle-192.png" alt="Krikbuzz Live" width="96" height="96" />
+<img src="frontend/public/icons/favicon-circle-192.png" alt="Krikbuzz Live" width="150" height="150" />
 
 # Krikbuzz Live - Real-Time Cricket Match Centre with AI
 
