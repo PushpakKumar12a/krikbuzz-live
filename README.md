@@ -192,14 +192,14 @@ $env:PLAYWRIGHT_CHANNEL = "chrome"
 bun run test:e2e
 ```
 
-Verified 2-instance + hosted Upstash Redis 50-client native WebSocket benchmarks (2026-12-25, [docs/load-testing.md](docs/load-testing.md)):
+Verified 50-client native WebSocket benchmarks ([docs/load-testing.md](docs/load-testing.md)):
 
-| Test | Deliveries | p50 | p95 | p99 | Max |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| 50 clients, 2 servers (`test_two_servers_fifty_clients`) | 250 / 250 | 182.8 ms | 807.9 ms | 808.3 ms | 808.5 ms |
-| 50 clients, 15 random reconnects (`test_load_reconnect.py`) | 300 / 300 | 63.7 ms | 172.7 ms | 173.0 ms | 173.2 ms |
-
-*(Measured locally against 2 Uvicorn instances and hosted Upstash Redis — not a public-internet Vercel WSS benchmark.)*
+| Test | Environment | Deliveries | p50 | p95 | p99 | Max |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| 50 clients, steady-state (`seq 37406..37410`) | Live Vercel WSS (2026-12-27) | **250 / 250** (0 gaps/dups) | 229 ms | 511 ms | 639 ms | **639 ms** |
+| 50 clients, 15 dropped 600 ms (`seq 37391..37395`) | Live Vercel WSS (2026-12-27) | **250 / 250** (15/15 reconnected) | 206 ms | 2846 ms | 4394 ms | 4425 ms |
+| 50 clients, 2 servers (`test_two_servers_fifty_clients`) | Local 2× Uvicorn + Upstash (2026-12-25) | **250 / 250** | 182.8 ms | 807.9 ms | 808.3 ms | 808.5 ms |
+| 50 clients, 15 reconnects (`test_load_reconnect.py`) | Local 2× Uvicorn + Upstash (2026-12-25) | **300 / 300** | 63.7 ms | 172.7 ms | 173.0 ms | 173.2 ms |
 
 ## 🔑 Test Logins & Role Provisioning
 

@@ -30,7 +30,7 @@ sequenceDiagram
 2. **Transactional outbox:** Each delivery and its outbox row commit in one PostgreSQL transaction (`0003_ball_outbox.py`). Failed Redis publishes remain pending and are retried idempotently.
 3. **Client sequence guard:** The client tracks `lastAppliedSeq`, drops duplicates (`seq <= lastAppliedSeq`), and triggers replay recovery on sequence gaps or WebSocket reconnects (using exponential backoff with jitter).
 4. **Slow-client isolation:** Each socket uses bounded queues and cleanup so a stalled browser cannot block live delivery to other fans.
-5. **Verified locally:** Dropping 15 of 50 clients across 2 Uvicorn instances after `seq=3` and reconnecting them to the opposite server delivered **270 live + 30 replayed = 300/300 balls** with **0 gaps and 0 duplicates** (`p50=63.7 ms`, `max=173.2 ms`; [load-testing.md](load-testing.md)).
+5. **Verified locally & live:** Local 2-instance + Upstash test dropped 15 of 50 clients after `seq=3` and reconnected them to the opposite server (`270 live + 30 replayed = 300/300`, 0 gaps/duplicates, `p50=63.7 ms`, `max=173.2 ms`). Live Vercel WSS test (`wss://krikbuzz-live-black.vercel.app/ws`) delivered **250/250** steady-state balls within 1 s (`p50=229 ms`, `p95=511 ms`, `max=639 ms`) and caught up **15/15** dropped clients with 0 gaps/duplicates ([load-testing.md](load-testing.md)).
 
 ---
 
@@ -54,7 +54,7 @@ Full details: [ai-guardrails.md](ai-guardrails.md), [commentary.md](commentary.m
 ## 3. What Breaks First at 100,000 Concurrent Fans
 
 **Distinguish measured vs projected capacity:**
-- **Measured:** 50 simultaneous native WebSocket clients across 2 local Uvicorn instances + hosted Upstash Redis delivered 100% of events within 1s (`p50=63.7–182.8 ms`, `max=173.2–808.5 ms`).
+- **Measured:** 50 simultaneous native WebSocket clients delivered 100% of events within 1s both locally across 2 Uvicorn instances + hosted Upstash Redis (`p50=63.7–182.8 ms`, `max=173.2–808.5 ms`) and live against `wss://krikbuzz-live-black.vercel.app/ws` (`250/250`, `p50=229 ms`, `p95=511 ms`, `max=639 ms`).
 - **Projected bottlenecks at 100,000 concurrent fans (in order of failure):**
 
 1. **Serverless WebSocket duration & reconnect storms (Vercel 120s limit):** Every 120s, connections drop and trigger synchronized `since=<seq>` replay bursts against PostgreSQL.
