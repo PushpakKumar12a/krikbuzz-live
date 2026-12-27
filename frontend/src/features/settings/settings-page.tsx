@@ -13,7 +13,6 @@ import {
   authError,
   changeEmail,
   loginSchema,
-  sendResetLink,
   signupSchema,
   updateDisplayName,
   updatePassword,
@@ -209,18 +208,15 @@ function EmailSection({
 }
 
 function PasswordSection({
-  email,
   token,
   onExpired,
 }: {
-  email: string;
   token: string;
   onExpired: () => void;
 }) {
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [pending, setPending] = useState(false);
-  const [linkPending, setLinkPending] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
 
@@ -246,7 +242,7 @@ function PasswordSection({
     } catch (cause) {
       if (cause instanceof ApiError && cause.status === 401) {
         onExpired();
-        setError("Session expired. Log in again or request a reset link.");
+        setError("Session expired. Log in again or use Forgot password.");
       } else if (cause instanceof ApiError && cause.status === 422) {
         setError("Choose a different password.");
       } else {
@@ -254,20 +250,6 @@ function PasswordSection({
       }
     } finally {
       setPending(false);
-    }
-  }
-
-  async function requestEmailReset() {
-    setError("");
-    setNotice("");
-    setLinkPending(true);
-    try {
-      await sendResetLink(email, AbortSignal.timeout(15000));
-      setNotice(`Password reset link sent to ${email} if an account exists.`);
-    } catch (cause) {
-      setError(authError(cause));
-    } finally {
-      setLinkPending(false);
     }
   }
 
@@ -314,20 +296,9 @@ function PasswordSection({
         </div>
         {error && <p role="alert" className="text-xs font-medium text-destructive">{error}</p>}
         {notice && <p role="status" className="text-xs font-semibold text-primary dark:text-highlight">{notice}</p>}
-        <div className="flex flex-wrap gap-2">
-          <Button type="submit" disabled={pending || !password} className="rounded-xl">
-            {pending ? "Resetting…" : "Reset password"}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            disabled={linkPending}
-            onClick={() => void requestEmailReset()}
-            className="rounded-xl"
-          >
-            {linkPending ? "Sending…" : "Email me a reset link"}
-          </Button>
-        </div>
+        <Button type="submit" disabled={pending || !password} className="rounded-xl">
+          {pending ? "Resetting…" : "Reset password"}
+        </Button>
       </form>
     </Card>
   );
@@ -371,7 +342,7 @@ export function SettingsPage({ matchId = "demo" }: { matchId?: string }) {
             onExpired={signOut}
           />
           <EmailSection currentEmail={user.email} token={token} onExpired={signOut} />
-          <PasswordSection email={user.email} token={token} onExpired={signOut} />
+          <PasswordSection token={token} onExpired={signOut} />
         </>
       ) : (
         <Card className="flex flex-col items-start gap-3 rounded-[18px] border border-border p-5 ring-0 sm:flex-row sm:items-center sm:justify-between sm:p-6">
