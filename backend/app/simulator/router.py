@@ -7,6 +7,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from app.modules.auth.dependencies import get_token
 from app.simulator.coordinator import MatchNotFound
 from app.simulator.runner import run_demo
+from app.workers.push_worker import create_sender_from_settings
 
 router = APIRouter()
 RUN_SECONDS = 75
@@ -20,8 +21,14 @@ async def scheduled_demo(request: Request, token: Annotated[str, Depends(get_tok
     sessions = request.app.state.sessions
     if sessions is None:
         raise HTTPException(503, "Database unavailable")
+    push_sender = create_sender_from_settings()
     try:
-        count = await run_demo(sessions, redis=request.app.state.redis, duration=RUN_SECONDS)
+        count = await run_demo(
+            sessions,
+            redis=request.app.state.redis,
+            push_sender=push_sender,
+            duration=RUN_SECONDS,
+        )
     except (MatchNotFound, SQLAlchemyError, OSError, ValueError):
         raise HTTPException(503, "Simulation unavailable") from None
     return {"committed": count}
