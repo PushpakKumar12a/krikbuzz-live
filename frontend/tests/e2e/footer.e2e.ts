@@ -19,6 +19,9 @@ test("site footer renders real links, hides on auth pages and avoids overflow", 
   await expect(footer.getByText(/Offline/i)).toHaveCount(0);
   expect(await page.evaluate(() => document.body.scrollWidth <= innerWidth)).toBe(true);
 
+  await page.goto("/settings");
+  await expect(page.getByRole("contentinfo")).toHaveCount(0);
+
   await page.goto("/login");
   await expect(page.getByRole("contentinfo")).toHaveCount(0);
 });

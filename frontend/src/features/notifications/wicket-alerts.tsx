@@ -4,6 +4,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bell, BellOff } from "lucide-react";
 import Link from "next/link";
 import { useState, useSyncExternalStore } from "react";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { useAccount } from "@/features/auth/session";
 import { ApiError } from "@/lib/api";
@@ -136,25 +137,55 @@ export function WicketAlerts({ matchId }: { matchId: string }) {
     }
   }
 
+  const statusLabel = !supported
+    ? "Unsupported"
+    : configQuery.isPending
+      ? "Checking"
+      : !configured
+        ? "Unavailable"
+        : !user
+          ? "Login required"
+          : permission === "denied"
+            ? "Blocked"
+            : enabled
+              ? "Active"
+              : "Off";
+
   return (
     <section
       aria-label="Wicket notifications"
-      className="flex flex-wrap items-center justify-between gap-3 rounded-[18px] border border-border bg-card px-5 py-4 text-sm"
+      className="flex flex-col gap-4 rounded-[18px] border border-border bg-card p-5 sm:flex-row sm:items-center sm:justify-between sm:p-6"
     >
-      <div className="flex items-center gap-2 font-semibold">
-        {enabled ? (
-          <Bell aria-hidden size={16} className="text-primary" />
-        ) : (
-          <BellOff aria-hidden size={16} className="text-muted-foreground" />
-        )}
-        <span>Wicket alerts</span>
+      <div className="min-w-0 flex-1">
+        <div className="flex flex-wrap items-center gap-2 text-base font-extrabold tracking-tight">
+          {enabled ? (
+            <Bell aria-hidden className="size-4 text-accent" />
+          ) : (
+            <BellOff aria-hidden className="size-4 text-muted-foreground" />
+          )}
+          <h2>Wicket alerts</h2>
+          <Badge
+            variant={enabled ? "secondary" : "outline"}
+            className={
+              enabled
+                ? "bg-primary/12 text-primary dark:bg-highlight/15 dark:text-highlight"
+                : "text-muted-foreground"
+            }
+          >
+            {statusLabel}
+          </Badge>
+        </div>
+        <p className="mt-1 text-xs text-muted-foreground">
+          Get a browser push notification on this device whenever a wicket falls in the live match.
+        </p>
         {error && (
-          <span role="alert" className="text-xs font-medium text-destructive">
+          <p role="alert" className="mt-2 text-xs font-medium text-destructive">
             {error}
-          </span>
+          </p>
         )}
       </div>
-      <div className="flex flex-wrap items-center gap-2">
+
+      <div className="flex shrink-0 flex-wrap items-center gap-2">
         {!supported ? (
           <span className="text-xs text-muted-foreground">Unsupported in this browser</span>
         ) : configQuery.isPending ? (
@@ -162,7 +193,7 @@ export function WicketAlerts({ matchId }: { matchId: string }) {
         ) : !configured ? (
           <span className="text-xs text-muted-foreground">Unavailable (not configured)</span>
         ) : !user ? (
-          <Button variant="outline" size="sm" asChild>
+          <Button variant="outline" size="sm" asChild className="rounded-xl">
             <Link href={"/login?match=" + encodeURIComponent(matchId)}>
               Log in for wicket alerts
             </Link>
@@ -172,20 +203,23 @@ export function WicketAlerts({ matchId }: { matchId: string }) {
         ) : (
           <>
             <Button
-              variant={enabled ? "secondary" : "outline"}
+              variant={enabled ? "secondary" : "default"}
               size="sm"
               disabled={busy || statusQuery.isPending}
               aria-pressed={enabled}
               onClick={() => void toggleAlerts()}
+              className="rounded-xl"
             >
+              {enabled ? <Bell aria-hidden size={14} /> : <BellOff aria-hidden size={14} />}
               {busy ? "Saving…" : enabled ? "Wicket alerts on" : "Enable wicket alerts"}
             </Button>
             {hasSubscriptions && (
               <Button
-                variant="ghost"
+                variant="outline"
                 size="sm"
                 disabled={busy}
                 onClick={() => void unsubscribeDevice()}
+                className="rounded-xl"
               >
                 Unsubscribe device
               </Button>

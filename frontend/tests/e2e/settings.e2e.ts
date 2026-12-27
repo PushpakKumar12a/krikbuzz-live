@@ -48,8 +48,9 @@ test("opens settings from account menu and updates profile, email, password and 
 
   await page.getByLabel("New password").fill("NewStrongPassword1!");
   await page.getByLabel("Confirm password").fill("NewStrongPassword1!");
-  await page.getByRole("button", { name: "Update password" }).click();
+  await page.getByRole("button", { name: "Reset password" }).click();
   await expect(page.getByText("Password updated successfully.")).toBeVisible();
+  await expect(page.getByRole("contentinfo")).toHaveCount(0);
 
   await page.getByRole("button", { name: "Dark", exact: true }).click();
   await expect(page.getByRole("button", { name: "Dark", exact: true })).toHaveAttribute("aria-pressed", "true");

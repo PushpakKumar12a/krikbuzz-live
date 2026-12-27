@@ -58,7 +58,7 @@ export function Footer({ reserveFabSpace = false }: { reserveFabSpace?: boolean 
               className="inline-flex items-center rounded-sm font-sport text-[28px] leading-none font-extrabold tracking-[-.03em] italic focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-highlight"
             >
               <LogoMark onLight={false} className="mr-1.5 h-[1em] w-[1.4em]" />
-              Krikbuzz <span className="ml-1 text-highlight">Live</span>
+              Krikbuzz{" "}<span className="ml-1.5 inline-flex -skew-x-[14deg] items-center rounded-[3px] bg-highlight px-[0.34em] py-[0.12em] not-italic"><span className="skew-x-[14deg] font-sans text-[0.52em] leading-none font-black tracking-[0.06em] text-[#052620] uppercase">Live</span></span>
             </Link>
             <p className="mt-3 text-sm leading-relaxed text-white/75">
               Real-time cricket match centre with live scores, over predictions,

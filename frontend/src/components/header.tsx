@@ -117,7 +117,7 @@ export function Header() {
           </button>
           <Link href="/" className="flex h-11 items-center font-sport text-[clamp(20px,5.6vw,30px)] max-[370px]:text-[18px] leading-none font-extrabold tracking-[-.03em] italic whitespace-nowrap">
             <LogoMark onLight={false} className="mr-1 h-[1em] w-[1.4em]" />
-            Krikbuzz{" "}<span className="ml-1 text-highlight">Live</span><span className="sr-only"> home</span>
+            Krikbuzz{" "}<span className="ml-1.5 inline-flex -skew-x-[14deg] items-center rounded-[3px] bg-highlight px-[0.34em] py-[0.12em] not-italic"><span className="skew-x-[14deg] font-sans text-[0.52em] leading-none font-black tracking-[0.06em] text-[#052620] uppercase">Live</span></span><span className="sr-only"> home</span>
           </Link>
         </div>
         <Navigation />

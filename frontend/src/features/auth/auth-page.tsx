@@ -17,7 +17,7 @@ function Wordmark({ stadium = false }: { stadium?: boolean }) {
     )}>
       <LogoMark onLight={!stadium} className="mr-[.24em] h-[1.57em] w-[2.42em]" />
       <span className="-skew-x-[9deg]">Krikbuzz</span>{" "}
-      <strong className="ml-[.21em] -skew-x-[9deg] rounded-[.15em] bg-highlight px-[.28em] pt-[.035em] pb-[.085em] text-[.84em] leading-none font-[950] text-[#052620]">Live</strong>
+      <strong className="ml-[.24em] inline-flex -skew-x-[14deg] items-center rounded-[3px] bg-highlight px-[.36em] py-[.14em] leading-none text-[#052620]"><span className="skew-x-[14deg] text-[.56em] font-black tracking-[.06em] uppercase">Live</span></strong>
       <span className="sr-only"> home</span>
     </Link>
   );

@@ -316,7 +316,7 @@ function PasswordSection({
         {notice && <p role="status" className="text-xs font-semibold text-primary dark:text-highlight">{notice}</p>}
         <div className="flex flex-wrap gap-2">
           <Button type="submit" disabled={pending || !password} className="rounded-xl">
-            {pending ? "Updating…" : "Update password"}
+            {pending ? "Resetting…" : "Reset password"}
           </Button>
           <Button
             type="button"
@@ -446,12 +446,21 @@ export function SettingsPage({ matchId = "demo" }: { matchId?: string }) {
       </div>
 
       {user && (
-        <Card className="flex flex-row items-center justify-between gap-3 rounded-[18px] border border-border p-5 ring-0">
-          <div>
-            <p className="text-sm font-bold">Session</p>
-            <p className="text-xs text-muted-foreground">Sign out of Krikbuzz Live on this tab.</p>
+        <Card className="flex flex-col items-start justify-between gap-4 rounded-[18px] border border-border p-5 ring-0 sm:flex-row sm:items-center sm:p-6">
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 text-base font-extrabold tracking-tight">
+              <LogOut aria-hidden className="size-4 text-destructive" />
+              <h2>Session</h2>
+            </div>
+            <p className="mt-1 text-xs text-muted-foreground">
+              Sign out of Krikbuzz Live on this browser tab.
+            </p>
           </div>
-          <Button variant="outline" onClick={signOut} className="rounded-xl">
+          <Button
+            variant="outline"
+            onClick={signOut}
+            className="shrink-0 rounded-xl border-destructive/30 text-destructive hover:bg-destructive/10 hover:text-destructive"
+          >
             <LogOut aria-hidden size={15} /> Log out
           </Button>
         </Card>

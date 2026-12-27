@@ -15,6 +15,7 @@ import { setTheme } from "@/stores/preferences.slice";
 export function AppShell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const isAuthPage = ["/login", "/signup", "/forgot-password", "/reset-password"].includes(pathname);
+  const hideFooter = isAuthPage || pathname === "/settings";
   const [client] = useState(() => new QueryClient({
     defaultOptions: { queries: { staleTime: 30000, retry: 1, refetchOnReconnect: "always" } },
   }));
@@ -38,8 +39,8 @@ export function AppShell({ children }: { children: ReactNode }) {
           <a className="fixed top-2 left-2 z-20 -translate-y-[150%] bg-card p-3 focus:translate-y-0" href="#main">Skip to content</a>
           {!isAuthPage && <Header />}
           {!isAuthPage && <PwaRegister />}
-          <main id="main" className={isAuthPage ? "grid min-h-svh flex-1 place-items-center bg-[#f3f6fa] px-[4%] py-[22px] min-[801px]:px-[5%] min-[801px]:py-[clamp(24px,5svh,64px)] short-desktop:py-6" : pathname === "/" || pathname.startsWith("/matches/") ? "flex-1" : "mx-auto w-[92%] max-w-[1360px] flex-1 py-8"}>{children}</main>
-          {!isAuthPage && <Footer reserveFabSpace={pathname.startsWith("/matches/")} />}
+          <main id="main" className={isAuthPage ? "grid min-h-svh flex-1 place-items-center bg-[#f3f6fa] px-[4%] py-[22px] min-[801px]:px-[5%] min-[801px]:py-[clamp(24px,5svh,64px)] short-desktop:py-6" : pathname === "/" || pathname.startsWith("/matches/") ? "flex-1" : cn("mx-auto w-[92%] max-w-[1360px] flex-1 py-8", pathname === "/settings" && "pb-[calc(5.25rem+env(safe-area-inset-bottom))] md:pb-8")}>{children}</main>
+          {!hideFooter && <Footer reserveFabSpace={pathname.startsWith("/matches/")} />}
           {!isAuthPage && <MobileBottomNav />}
         </div>
       </AccountProvider>
